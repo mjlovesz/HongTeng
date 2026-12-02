@@ -1,0 +1,119 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模型结构报告</title><style>
+:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;--acc:#e9a23b;
+--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;max-height:100vh;overflow:auto}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+nav h2{font-size:12px;color:var(--dim);margin:14px 0 4px;letter-spacing:.06em;border:0;padding:0}
+nav a{display:block;color:var(--txt);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a:hover{background:var(--line2)}
+nav a.here{background:var(--line);color:var(--acc)}
+main{padding:26px 36px;max-width:1200px;min-width:0}
+a{color:var(--info)}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2.quick-title{color:var(--acc);border-color:var(--acc)}
+h2.self-title{color:var(--good);border-color:var(--good)}
+h3{font-size:15px;margin:18px 0 6px;color:var(--dim)}
+p{margin:8px 0}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+pre code{background:none;padding:0}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+table{border-collapse:collapse;width:100%;margin:10px 0 20px;font-size:14px;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto;margin:10px 0 20px}
+.tbl table{margin:0}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;min-width:72px}
+th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+table.quick{border:2px solid var(--acc)}
+table.quick th{width:220px;color:var(--acc);background:rgba(233,162,59,.08);white-space:normal}
+table.quick td{font-weight:600}
+th.hl,td.hl{background:rgba(233,162,59,.09)}
+li.todo{list-style:none;margin-left:-18px}
+li.todo .box{display:inline-block;width:13px;height:13px;border:1px solid var(--dim);border-radius:3px;margin-right:8px;vertical-align:-1px}
+li.todo.done .box{background:var(--good);border-color:var(--good)}
+.meta{color:var(--dim);font-size:13px;margin:2px 0 14px}
+.meta .badge{margin-right:6px}
+.muted{color:var(--dim)}
+.foot{color:var(--dim);font-size:12px;margin-top:44px;border-top:1px solid var(--line);padding-top:8px}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);line-height:20px;white-space:nowrap}
+.b-ok{color:var(--good);border-color:var(--good)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-info{color:var(--info);border-color:var(--info)}
+.b-dim{color:var(--dim)}
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 6px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stage .n{color:var(--dim);font-size:12px}
+.stage .t{font-weight:600;margin-top:2px}
+.stage .s{font-size:12px;margin-top:8px}
+.stage.done{border-color:var(--good)}
+.stage.doing{border-color:var(--acc)}
+.stage.pause{border-color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{color:var(--dim);font-size:12px}
+.card .v{font-size:24px;font-weight:600;margin-top:2px}
+.card .v small{font-size:13px;color:var(--dim);font-weight:400}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+.legend{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--dim);margin:0 0 10px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend .sw-line{display:inline-block;width:16px;height:0;border-top:2px dashed var(--warn);margin-right:5px;vertical-align:3px}
+.chart-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.chart-box .t{font-size:13px;font-weight:600;margin-bottom:4px}
+.chart{width:100%;height:auto;display:block}
+.chart .ax{fill:var(--dim);font-size:11px;text-anchor:middle}
+.chart .ax-y{text-anchor:end}
+.chart .val{fill:var(--txt);font-size:11px;text-anchor:middle;font-weight:600}
+.chart .tgt{fill:var(--warn);text-anchor:end}
+.exp-list{display:flex;flex-direction:column;gap:16px;margin:12px 0 24px}
+.exp-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.exp-card:hover{border-color:var(--acc)}
+.exp-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+.exp-title{font-size:16px;font-weight:700;color:var(--txt);text-decoration:none}
+.exp-title:hover{color:var(--acc)}
+.exp-id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.exp-enter{font-size:13px;color:var(--info);text-decoration:none;white-space:nowrap}
+.exp-enter:hover{text-decoration:underline}
+.exp-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--dim);margin-bottom:10px}
+.exp-kv{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;font-size:14px;margin:0 0 10px}
+.exp-kv dt{color:var(--dim)}
+.exp-kv dd{margin:0}
+.exp-card .tbl{margin:8px 0 2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two>section{min-width:0}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+.two{grid-template-columns:1fr}.pipe{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
+</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-02 20:00</div><a class="" href="../index.html">进度首页</a><h2>文档</h2><a class="" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">示例项目：Qwen 某模型 8 卡推理调优</a><a class="" href="02.html" title="需求确认单">需求确认单</a><a class="here" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="07.html" title="经验库">经验库</a><h2>实验</h2><a class="" href="../exps/01.html" title="基线">基线</a><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></nav><main><h1>模型结构报告</h1>
+<h2 class="quick-title">三十秒速览</h2>
+<div class="tbl"><table class="quick"><thead><tr><th>问题</th><th>答案</th></tr></thead><tbody><tr><td>模型是什么结构</td><td>48 层，36 层线性注意力加 12 层全注意力，MoE，带 MTP</td></tr><tr><td>耗时集中在哪里</td><td>prefill 侧 GDN 状态准备占 31%，MoE 占 38%</td></tr><tr><td>异常在哪里</td><td>第 20 层附近的线性注意力层抖动最大</td></tr><tr><td>给各 FO 的耗时地图</td><td>见第 4 节</td></tr></tbody></table></div>
+<h2>1. 模型结构</h2>
+<p>来源是 <code>config.json</code> 和模型 forward 源码，标【源码】。示例数据。</p>
+<div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>层数与层类型</td><td>48 层。每 4 层一组，前 3 层线性注意力，第 4 层全注意力</td></tr><tr><td>每层的功能块与执行顺序</td><td>归一化、注意力或状态更新、归一化、MoE</td></tr><tr><td>MoE 配置</td><td>示例，略</td></tr><tr><td>注意力配置</td><td>全注意力层 KV 头数 2，head dim 256</td></tr><tr><td>MTP 与投机解码</td><td>开启，步数 3</td></tr><tr><td>量化</td><td>权重 W8A8</td></tr></tbody></table></div>
+<p>HTML 报告的路径：<code>exps/exp-base/prof/prof_base/report.html</code></p>
+<h2>2. 按阶段的耗时构成</h2>
+<div class="tbl"><table class=""><thead><tr><th>阶段</th><th>模块</th><th>耗时 (ms)</th><th>占比</th><th>证据等级</th></tr></thead><tbody><tr><td>prefill</td><td>线性注意力状态准备</td><td>103</td><td>31%</td><td>【实测】</td></tr><tr><td>prefill</td><td>MoE</td><td>127</td><td>38%</td><td>【实测】</td></tr><tr><td>prefill</td><td>全注意力</td><td>42</td><td>13%</td><td>【实测】</td></tr><tr><td>prefill</td><td>归一化与通信</td><td>61</td><td>18%</td><td>【实测】</td></tr><tr><td>decode</td><td>单步合计</td><td>11.4</td><td>100%</td><td>【实测】</td></tr></tbody></table></div>
+<h2>3. Top 算子</h2>
+<div class="tbl"><table class=""><thead><tr><th>排名</th><th>算子</th><th>耗时 (ms)</th><th>占比</th><th>调用次数</th><th>受限类型</th></tr></thead><tbody><tr><td>1</td><td>GroupedMatmul</td><td>88</td><td>26%</td><td>1152</td><td>访存</td></tr><tr><td>2</td><td>ChunkGatedDeltaRule</td><td>61</td><td>18%</td><td>36</td><td>计算</td></tr><tr><td>3</td><td>FusedInferAttentionScore</td><td>42</td><td>13%</td><td>12</td><td>计算</td></tr><tr><td>4</td><td>AddRmsNormBias</td><td>19</td><td>6%</td><td>96</td><td>访存</td></tr></tbody></table></div>
+<h2>4. 耗时地图</h2>
+<div class="tbl"><table class=""><thead><tr><th>方向</th><th>对应的模块或算子</th><th>耗时占比</th><th>入口文件</th></tr></thead><tbody><tr><td>vllm</td><td>图前准备、调度空泡</td><td>约 7%</td><td>host prof 的 engine.step 段</td></tr><tr><td>算子</td><td>线性注意力状态准备、MoE 的 GroupedMatmul</td><td>69%</td><td>模型文件 gdn_checkpoint.py、moe 层</td></tr><tr><td>量化</td><td>GroupedMatmul 的权重读取</td><td>26%</td><td>量化配置</td></tr></tbody></table></div>
+<h2>5. 异常与疑点</h2>
+<div class="tbl"><table class=""><thead><tr><th>现象</th><th>位置</th><th>证据</th><th>可能的原因</th></tr></thead><tbody><tr><td>单层耗时抖动达到均值的 40%</td><td>第 20 层</td><td>逐层 bubble 统计【实测】</td><td>该层紧跟全注意力层，怀疑同步等待</td></tr></tbody></table></div>
+<h2>6. 方法与核对</h2>
+<ul>
+<li>锚点算子 AddRmsNormBias 每步 96 个，等于 48 层乘 2。核对通过。</li>
+<li>host 时间轴用 engine.step 的 span 对齐到 device 的 step。没有对不上的地方。</li>
+</ul>
+<h2 class="self-title">自评</h2>
+<ul>
+<li>本步目标：给出结构和耗时地图。</li>
+<li>是否达到：是。第 20 层抖动的原因待查。</li>
+<li>证据入口：第 2、3、4 节，HTML 报告。</li>
+<li>未解决问题：第 20 层的同步等待是不是跨卡等待。</li>
+<li>建议下一步：vllm FO 看 host prof 的通信等待。</li>
+</ul><div class="foot">来源：reports/模型结构报告.md · 状态：完成 · 由 web.py 生成，不要手改本页</div></main></div></body></html>

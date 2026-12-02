@@ -1,0 +1,121 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>示例项目：Qwen 某模型 8 卡推理调优</title><style>
+:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;--acc:#e9a23b;
+--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;max-height:100vh;overflow:auto}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+nav h2{font-size:12px;color:var(--dim);margin:14px 0 4px;letter-spacing:.06em;border:0;padding:0}
+nav a{display:block;color:var(--txt);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a:hover{background:var(--line2)}
+nav a.here{background:var(--line);color:var(--acc)}
+main{padding:26px 36px;max-width:1200px;min-width:0}
+a{color:var(--info)}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2.quick-title{color:var(--acc);border-color:var(--acc)}
+h2.self-title{color:var(--good);border-color:var(--good)}
+h3{font-size:15px;margin:18px 0 6px;color:var(--dim)}
+p{margin:8px 0}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+pre code{background:none;padding:0}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+table{border-collapse:collapse;width:100%;margin:10px 0 20px;font-size:14px;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto;margin:10px 0 20px}
+.tbl table{margin:0}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;min-width:72px}
+th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+table.quick{border:2px solid var(--acc)}
+table.quick th{width:220px;color:var(--acc);background:rgba(233,162,59,.08);white-space:normal}
+table.quick td{font-weight:600}
+th.hl,td.hl{background:rgba(233,162,59,.09)}
+li.todo{list-style:none;margin-left:-18px}
+li.todo .box{display:inline-block;width:13px;height:13px;border:1px solid var(--dim);border-radius:3px;margin-right:8px;vertical-align:-1px}
+li.todo.done .box{background:var(--good);border-color:var(--good)}
+.meta{color:var(--dim);font-size:13px;margin:2px 0 14px}
+.meta .badge{margin-right:6px}
+.muted{color:var(--dim)}
+.foot{color:var(--dim);font-size:12px;margin-top:44px;border-top:1px solid var(--line);padding-top:8px}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);line-height:20px;white-space:nowrap}
+.b-ok{color:var(--good);border-color:var(--good)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-info{color:var(--info);border-color:var(--info)}
+.b-dim{color:var(--dim)}
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 6px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stage .n{color:var(--dim);font-size:12px}
+.stage .t{font-weight:600;margin-top:2px}
+.stage .s{font-size:12px;margin-top:8px}
+.stage.done{border-color:var(--good)}
+.stage.doing{border-color:var(--acc)}
+.stage.pause{border-color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{color:var(--dim);font-size:12px}
+.card .v{font-size:24px;font-weight:600;margin-top:2px}
+.card .v small{font-size:13px;color:var(--dim);font-weight:400}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+.legend{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--dim);margin:0 0 10px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend .sw-line{display:inline-block;width:16px;height:0;border-top:2px dashed var(--warn);margin-right:5px;vertical-align:3px}
+.chart-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.chart-box .t{font-size:13px;font-weight:600;margin-bottom:4px}
+.chart{width:100%;height:auto;display:block}
+.chart .ax{fill:var(--dim);font-size:11px;text-anchor:middle}
+.chart .ax-y{text-anchor:end}
+.chart .val{fill:var(--txt);font-size:11px;text-anchor:middle;font-weight:600}
+.chart .tgt{fill:var(--warn);text-anchor:end}
+.exp-list{display:flex;flex-direction:column;gap:16px;margin:12px 0 24px}
+.exp-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.exp-card:hover{border-color:var(--acc)}
+.exp-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+.exp-title{font-size:16px;font-weight:700;color:var(--txt);text-decoration:none}
+.exp-title:hover{color:var(--acc)}
+.exp-id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.exp-enter{font-size:13px;color:var(--info);text-decoration:none;white-space:nowrap}
+.exp-enter:hover{text-decoration:underline}
+.exp-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--dim);margin-bottom:10px}
+.exp-kv{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;font-size:14px;margin:0 0 10px}
+.exp-kv dt{color:var(--dim)}
+.exp-kv dd{margin:0}
+.exp-card .tbl{margin:8px 0 2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two>section{min-width:0}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+.two{grid-template-columns:1fr}.pipe{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
+</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-02 20:00</div><a class="" href="../index.html">进度首页</a><h2>文档</h2><a class="here" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">示例项目：Qwen 某模型 8 卡推理调优</a><a class="" href="02.html" title="需求确认单">需求确认单</a><a class="" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="07.html" title="经验库">经验库</a><h2>实验</h2><a class="" href="../exps/01.html" title="基线">基线</a><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></nav><main><h1>示例项目：Qwen 某模型 8 卡推理调优</h1>
+<p>一句话目标：把 TTFT 从 335 ms 降到 280 ms 以下，TPOT 不劣化。示例数据，取自真实实验的量级。</p>
+<h2>目标与指标</h2>
+<p>“键”用于 web 画各实验对比柱状图，要和实验报告头部的指标 JSON 的键一致。</p>
+<div class="tbl"><table class=""><thead><tr><th>指标</th><th>键</th><th>基线</th><th>目标</th><th>当前</th><th>达成</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>ttft_ms</td><td>334.9</td><td>280</td><td>313.7</td><td>否</td></tr><tr><td>TPOT (ms)</td><td>tpot_ms</td><td>11.41</td><td>11.5</td><td>11.05</td><td>是</td></tr><tr><td>输出吞吐 (tok/s)</td><td>throughput_tok_s</td><td>561.7</td><td></td><td>581.1</td><td></td></tr><tr><td>prefix cache 命中率 (%)</td><td>apc_pct</td><td>40.2</td><td>40±3</td><td>40.2</td><td>是</td></tr></tbody></table></div>
+<p>优先级：TTFT &gt; TPOT &gt; 吞吐。显存是约束。</p>
+<h2>测试口径</h2>
+<p>见 <code>reports/需求确认单.md</code> 第 3 节。</p>
+<h2>环境</h2>
+<p>示例，不含真实地址。</p>
+<div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>机器与容器</td><td>测试机 A，容器 perf-8npu</td></tr><tr><td>卡</td><td>8 张，本项目用 0 到 3</td></tr><tr><td>框架与版本</td><td>vllm-ascend 0.30.0</td></tr><tr><td>模型与权重</td><td>某混合注意力 MoE 模型，W8A8 权重</td></tr></tbody></table></div>
+<h2>机时</h2>
+<div class="tbl"><table class=""><thead><tr><th>预算（分钟）</th><th>已用</th><th>剩余</th></tr></thead><tbody><tr><td>2400</td><td>185</td><td>2215</td></tr></tbody></table></div>
+<h2>阶段状态</h2>
+<div class="tbl"><table class=""><thead><tr><th>阶段</th><th>状态</th><th>主产出</th><th>备注</th></tr></thead><tbody><tr><td>0 需求</td><td>完成</td><td>reports/需求确认单.md</td><td></td></tr><tr><td>1 基线</td><td>完成</td><td>exps/exp-base/RESULT.md</td><td></td></tr><tr><td>2 分析</td><td>完成</td><td>reports/SE点评与实验计划.md</td><td></td></tr><tr><td>3 实验</td><td>进行中</td><td>exps/ 下各实验目录</td><td>exp2 等待 SE 审报告</td></tr><tr><td>4 汇总</td><td>未开始</td><td>reports/调优方案.md、reports/验收报告.md</td><td></td></tr><tr><td>5 报告</td><td>未开始</td><td>reports/最终报告.md、HANDOVER.md</td><td></td></tr></tbody></table></div>
+<h2>进行中的实验</h2>
+<div class="tbl"><table class=""><thead><tr><th>实验</th><th>FO</th><th>一句话目标</th><th>状态</th></tr></thead><tbody><tr><td>exp2_20261202_gdn_fused</td><td>算子</td><td>GDN 融合算子对 TTFT 的收益</td><td>报告待审</td></tr></tbody></table></div>
+<h2>下一步</h2>
+<ul>
+<li>SE 审 exp2 的实验报告。</li>
+<li>vllm FO 按 SE 点评重做 exp1 的理论分析。</li>
+</ul>
+<h2 class="self-title">自评</h2>
+<ul>
+<li>本步目标：项目卡反映当前状态。</li>
+<li>是否达到：是。</li>
+<li>证据入口：见上表。</li>
+<li>未解决问题：无。</li>
+<li>建议下一步：同上。</li>
+</ul><div class="foot">来源：PROJECT.md · 状态：完成 · 由 web.py 生成，不要手改本页</div></main></div></body></html>

@@ -1,0 +1,47 @@
+# LiuStarAgents
+
+推理性能调优的多角色协同 skill，用于昇腾 NPU 上的大模型推理。
+
+主会话担任项目角色，按六个阶段推进：需求、基线、分析、实验、汇总、报告。技术判断来自 SE 子代理，各方向 FO 子代理负责分析、开发和实验，测试子代理是唯一操作测试机的人。
+
+三个特点：
+
+- 每个实验理论先行。上机前写预期和推导，出结果后逐项对比。不一致必须归因，理论错了更新经验库。
+- 实验目录必须能复现。实验报告里有八项复现清单，全勾才算完成。
+- 每份人看的文档都有模板。一个脚本把所有文档生成一个离线 web 页，能看进度，也能读报告。
+
+## 目录
+
+```text
+littlesix/
+├── README.md           本文件
+├── AGENTS.md           主会话入口
+├── examples/
+│   └── sample-project/ 样例项目，含已生成的 web/index.html
+└── .agents/skills/LiuStarAgents/
+    ├── SKILL.md        入口：流程、角色、规则、文档约定
+    ├── roles/          角色文件。fo/registry.md 是 FO 清单，可增减
+    ├── templates/      12 个模板
+    ├── knowledge/      口径、实验目录、理论先行、profiling、远端操作、代码管理、踩坑、CANNBot 分配
+    └── scripts/        new_exp.py 建实验目录；web.py 生成 web
+```
+
+## 怎么用
+
+1. 在这个目录下打开 ZCode。skill 放在 `.agents/skills/`，ZCode 会自动识别。
+2. 在别的项目里用，把 `.agents/skills/LiuStarAgents` 整个目录复制到那个项目的 `.agents/skills/` 下。
+3. 新开一轮对话，说调优需求，或者输入 `/skill LiuStarAgents <你的需求>`。
+4. 主会话会先确认项目目录，建 `PROJECT.md`，然后从需求阶段开始派发。
+
+脚本用纯标准库，`python -I` 运行，不需要装包。
+
+## CANNBot 的 skill
+
+分配表在 `knowledge/cannbot-map.md`。本机的 CANNBot skill 装在 `s2a/.zcode/skills/`，只在这个工作区可见。要在别的项目里用，需要把它们复制或链接过去。
+
+## 设计上没做的事
+
+- 没有台账系统。记录只有两类：有模板的文档，和每个实验自己的目录。
+- 没有常驻的调度进程。项目角色就是主会话，其他角色按需派发，做完返回就结束。
+- 不自带压测、profiling、启停脚本。这些用项目自己的，路径写在需求确认单里。
+- 不含任何机器地址、容器名、凭据。这些写在项目的需求确认单里。

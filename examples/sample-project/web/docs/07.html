@@ -1,0 +1,132 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>经验库</title><style>
+:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;--acc:#e9a23b;
+--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;max-height:100vh;overflow:auto}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+nav h2{font-size:12px;color:var(--dim);margin:14px 0 4px;letter-spacing:.06em;border:0;padding:0}
+nav a{display:block;color:var(--txt);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a:hover{background:var(--line2)}
+nav a.here{background:var(--line);color:var(--acc)}
+main{padding:26px 36px;max-width:1200px;min-width:0}
+a{color:var(--info)}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2.quick-title{color:var(--acc);border-color:var(--acc)}
+h2.self-title{color:var(--good);border-color:var(--good)}
+h3{font-size:15px;margin:18px 0 6px;color:var(--dim)}
+p{margin:8px 0}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+pre code{background:none;padding:0}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+table{border-collapse:collapse;width:100%;margin:10px 0 20px;font-size:14px;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto;margin:10px 0 20px}
+.tbl table{margin:0}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;min-width:72px}
+th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+table.quick{border:2px solid var(--acc)}
+table.quick th{width:220px;color:var(--acc);background:rgba(233,162,59,.08);white-space:normal}
+table.quick td{font-weight:600}
+th.hl,td.hl{background:rgba(233,162,59,.09)}
+li.todo{list-style:none;margin-left:-18px}
+li.todo .box{display:inline-block;width:13px;height:13px;border:1px solid var(--dim);border-radius:3px;margin-right:8px;vertical-align:-1px}
+li.todo.done .box{background:var(--good);border-color:var(--good)}
+.meta{color:var(--dim);font-size:13px;margin:2px 0 14px}
+.meta .badge{margin-right:6px}
+.muted{color:var(--dim)}
+.foot{color:var(--dim);font-size:12px;margin-top:44px;border-top:1px solid var(--line);padding-top:8px}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);line-height:20px;white-space:nowrap}
+.b-ok{color:var(--good);border-color:var(--good)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-info{color:var(--info);border-color:var(--info)}
+.b-dim{color:var(--dim)}
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 6px}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stage .n{color:var(--dim);font-size:12px}
+.stage .t{font-weight:600;margin-top:2px}
+.stage .s{font-size:12px;margin-top:8px}
+.stage.done{border-color:var(--good)}
+.stage.doing{border-color:var(--acc)}
+.stage.pause{border-color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{color:var(--dim);font-size:12px}
+.card .v{font-size:24px;font-weight:600;margin-top:2px}
+.card .v small{font-size:13px;color:var(--dim);font-weight:400}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+.legend{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--dim);margin:0 0 10px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend .sw-line{display:inline-block;width:16px;height:0;border-top:2px dashed var(--warn);margin-right:5px;vertical-align:3px}
+.chart-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.chart-box .t{font-size:13px;font-weight:600;margin-bottom:4px}
+.chart{width:100%;height:auto;display:block}
+.chart .ax{fill:var(--dim);font-size:11px;text-anchor:middle}
+.chart .ax-y{text-anchor:end}
+.chart .val{fill:var(--txt);font-size:11px;text-anchor:middle;font-weight:600}
+.chart .tgt{fill:var(--warn);text-anchor:end}
+.exp-list{display:flex;flex-direction:column;gap:16px;margin:12px 0 24px}
+.exp-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.exp-card:hover{border-color:var(--acc)}
+.exp-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+.exp-title{font-size:16px;font-weight:700;color:var(--txt);text-decoration:none}
+.exp-title:hover{color:var(--acc)}
+.exp-id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.exp-enter{font-size:13px;color:var(--info);text-decoration:none;white-space:nowrap}
+.exp-enter:hover{text-decoration:underline}
+.exp-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--dim);margin-bottom:10px}
+.exp-kv{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;font-size:14px;margin:0 0 10px}
+.exp-kv dt{color:var(--dim)}
+.exp-kv dd{margin:0}
+.exp-card .tbl{margin:8px 0 2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two>section{min-width:0}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+.two{grid-template-columns:1fr}.pipe{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
+</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-02 20:00</div><a class="" href="../index.html">进度首页</a><h2>文档</h2><a class="" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">示例项目：Qwen 某模型 8 卡推理调优</a><a class="" href="02.html" title="需求确认单">需求确认单</a><a class="" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="here" href="07.html" title="经验库">经验库</a><h2>实验</h2><a class="" href="../exps/01.html" title="基线">基线</a><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></nav><main><table class="quick"><tbody><tr><th>条目数</th><td>3</td></tr><tr><th>其中有效</th><td>1</td></tr><tr><th>为什么要有它</th><td>记下理论预测错了的地方。做理论分析之前先读。</td></tr></tbody></table><h1>经验库</h1>
+<p>示例数据。条目只增不删，作废的标注原因。做理论分析之前先读相关的条目。</p>
+<h2>E-001：P 侧开图模式在旧版本上是负收益</h2>
+<ul>
+<li>状态：作废。原因是当前版本图捕获逻辑已变，结论不再适用，留作对照。</li>
+<li>来源实验：历史实验 exp13</li>
+<li>错因类型：机制理解错</li>
+<li>原理论：P 侧走图模式会减少图前准备，TTFT 应下降。</li>
+<li>实际：旧版本上 P 段从 456 变 595 ms，端到端从 662 变 800 ms。</li>
+<li>差在哪：prefill 是大 batch，瓶颈在计算，图模式省下的下发开销小于图捕获和回退的代价。</li>
+<li>修正后的认识：图模式的收益主要在小 batch 的 decode。prefill 要先看它是不是主机受限。</li>
+<li>适用范围：图捕获逻辑改动之前的版本。</li>
+<li>证据入口：历史实验目录 exp13</li>
+<li>SE 审阅：通过</li>
+</ul>
+<h2>E-002：相减法得出的分段耗时不可信</h2>
+<ul>
+<li>状态：有效</li>
+<li>来源实验：历史实验 exp12</li>
+<li>错因类型：测量方法错</li>
+<li>原理论：用走代理的总耗时减直打 P 的耗时，差值当作 KV 传输时间，得到 360 到 1040 ms。</li>
+<li>实际：在传输函数前后打点，热态传输只有 1.2 到 8 ms【实测】。</li>
+<li>差在哪：差值里混进了 D 侧 forward 的 165 ms、采样和草稿的 34 ms，以及冷启动样本。</li>
+<li>修正后的认识：任何用总时间相减得出的分段结论，必须用内部打点验证一次。</li>
+<li>适用范围：所有带代理或多级转发的链路拆解。</li>
+<li>证据入口：历史实验目录 exp12</li>
+<li>SE 审阅：通过</li>
+</ul>
+<h2>E-003：图前准备要按来源拆开再估收益</h2>
+<ul>
+<li>状态：待审</li>
+<li>来源实验：exp1_20261202_cudagraph</li>
+<li>错因类型：机制理解错</li>
+<li>原理论：图前准备的 24 ms 全部来自 prefill 的算子下发，走图后会全部消失，预期 TTFT 降 6% 到 9%。</li>
+<li>实际：TTFT 从 334.9 降到 322.1 ms，降 3.8%。图前准备只从 24 降到 13 ms【实测】。</li>
+<li>差在哪：图前准备里只有一半是算子下发。另一半是分块预填充的调度循环，分段图不覆盖它。上一轮分析没有按来源拆开。</li>
+<li>修正后的认识：估图模式的收益前，先把图前准备按来源拆开。分段图只吸收算子下发，不吸收调度。</li>
+<li>适用范围：所有分段图或图模式的收益估算。</li>
+<li>证据入口：exps/exp1_20261202_cudagraph/hostprof、RESULT.md 第 4 节</li>
+<li>SE 审阅：待审</li>
+</ul><div class="foot">来源：EXPERIENCE.md · 状态：完成 · 由 web.py 生成，不要手改本页</div></main></div></body></html>
