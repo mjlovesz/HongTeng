@@ -1,0 +1,161 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>阶段 3 实验 · 示例项目：Qwen 某模型 8 卡推理调优</title><style>
+:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;--acc:#e9a23b;
+--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;max-height:100vh;overflow:auto}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:12px}
+nav h2{font-size:12px;color:var(--dim);margin:14px 0 4px;letter-spacing:.06em;border:0;padding:0}
+nav a{display:block;color:var(--txt);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a:hover{background:var(--line2)}
+nav a.here{background:var(--line);color:var(--acc)}
+nav details.nav-grp{margin:2px 0}
+nav summary.nav-st{list-style:none;display:flex;align-items:center;gap:4px;border-radius:6px;cursor:pointer;user-select:none}
+nav summary.nav-st::-webkit-details-marker{display:none}
+nav summary.nav-st::before{content:"▸";width:14px;flex-shrink:0;text-align:center;color:var(--dim);font-size:11px;transition:transform .15s}
+nav details.nav-grp[open]>summary.nav-st::before{transform:rotate(90deg)}
+nav summary.nav-st>a{flex:1;min-width:0;padding:4px 6px}
+nav a.nav-empty{display:flex;align-items:center;gap:4px;padding:4px 6px 4px 20px;color:var(--dim)}
+nav a.nav-empty:hover{color:var(--txt)}
+nav .nav-sub{margin:2px 0 6px 12px;padding-left:8px;border-left:1px solid var(--line)}
+nav .nav-sub a{font-size:12.5px;color:var(--dim);padding:3px 8px}
+nav .nav-sub a:hover{color:var(--txt)}
+nav .nav-sub a.here{color:var(--acc)}
+nav .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-right:4px;background:var(--line)}
+nav .dot.done{background:var(--good)}
+nav .dot.doing{background:var(--acc)}
+nav .dot.pause{background:var(--bad)}
+main{padding:26px 36px;max-width:1200px;min-width:0}
+a{color:var(--info)}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2.self-title{color:var(--good);border-color:var(--good)}
+h3{font-size:15px;margin:18px 0 6px;color:var(--dim)}
+p{margin:8px 0}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+pre code{background:none;padding:0}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+table{border-collapse:collapse;width:100%;margin:10px 0 20px;font-size:14px;font-variant-numeric:tabular-nums}
+.tbl{overflow-x:auto;margin:10px 0 20px}
+.tbl table{margin:0}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top;min-width:72px}
+th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+table.quick{border:2px solid var(--acc)}
+table.quick th{color:var(--acc);background:rgba(233,162,59,.08)}
+th.hl,td.hl{background:rgba(233,162,59,.09)}
+li.todo{list-style:none;margin-left:-18px}
+li.todo .box{display:inline-block;width:13px;height:13px;border:1px solid var(--dim);border-radius:3px;margin-right:8px;vertical-align:-1px}
+li.todo.done .box{background:var(--good);border-color:var(--good)}
+.plan-list{margin:10px 0 6px}
+.plan-item{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 10px}
+.plan-item.p-done{border-left-color:var(--good)}
+.plan-item.p-doing{border-left-color:var(--acc)}
+.plan-item.p-todo{border-left-color:var(--line)}
+.plan-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.plan-no{font-weight:700;font-size:15px;color:var(--info)}
+.plan-fo{color:var(--dim)}
+.plan-time{color:var(--dim);margin-left:auto}
+.plan-aim{font-size:15px;font-weight:600;margin:6px 0 2px}
+.plan-meta{display:grid;grid-template-columns:88px 1fr;gap:2px 10px;margin:6px 0 0;font-size:13px}
+.plan-meta dt{color:var(--dim)}
+.plan-meta dd{margin:0}
+.chk{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1px solid var(--dim);border-radius:3px;font-size:11px;line-height:1;vertical-align:-2px;margin-right:4px}
+.chk.done{background:var(--good);border-color:var(--good);color:#0f1419;font-weight:700}
+.ev{font-size:12px;font-weight:600}
+.ev-ok{color:var(--good)}.ev-info{color:var(--info)}.ev-warn{color:var(--warn)}.ev-dim{color:var(--dim)}
+main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);margin:8px 0}
+.md-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.md-tab{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--txt);text-decoration:none}
+.md-tab:hover{border-color:var(--acc);color:var(--acc)}
+.md-pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 20px;min-width:0}
+.md-pane-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
+.md-pane-head .src{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim)}
+.md-pane-head .title{font-size:16px;font-weight:700;color:var(--acc)}
+.meta{color:var(--dim);font-size:13px;margin:2px 0 14px}
+.meta .badge{margin-right:6px}
+.muted{color:var(--dim)}
+.foot{color:var(--dim);font-size:12px;margin-top:44px;border-top:1px solid var(--line);padding-top:8px}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);line-height:20px;white-space:nowrap}
+.b-ok{color:var(--good);border-color:var(--good)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-info{color:var(--info);border-color:var(--info)}
+.b-dim{color:var(--dim)}
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 6px}
+.stage{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-decoration:none;color:var(--txt);transition:border-color .15s,transform .15s}
+.stage:hover{border-color:var(--acc);transform:translateY(-2px)}
+.stage .n{color:var(--dim);font-size:12px}
+.stage .t{font-weight:600;margin-top:2px}
+.stage .s{font-size:12px;margin-top:8px}
+.stage .c{color:var(--dim);font-size:12px;margin-top:4px}
+.stage.done{border-color:var(--good)}
+.stage.doing{border-color:var(--acc)}
+.stage.pause{border-color:var(--bad)}
+.stage.here{outline:2px solid var(--acc);outline-offset:1px}
+.stagebar{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 20px}
+.stagebar .stage{padding:8px 10px}
+.stagebar .stage .s{margin-top:4px;display:inline-block}
+.stagebar .stage .c{display:none}
+.stagebar .stage .n{font-size:11px}
+.stagebar .stage .t{font-size:14px}
+.stage-head{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:14px 18px;margin:0 0 20px}
+.stage-head .path{color:var(--info);font-size:13px}
+.stage-head .path span{color:var(--dim)}
+.doc-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:0 0 22px}
+.doc-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.doc-card:hover{border-color:var(--acc)}
+.doc-card .ty{color:var(--dim);font-size:12px}
+.doc-card .ti{font-size:15px;font-weight:600;margin-top:2px}
+.doc-card .ti a{color:var(--txt);text-decoration:none}
+.doc-card .ti a:hover{color:var(--acc)}
+.doc-card .st{margin-top:8px}
+.doc-card .au{color:var(--dim);font-size:12px;margin-top:4px}
+.doc-card .ql{font-size:13px;color:var(--dim);margin-top:6px;line-height:1.5}
+.doc-card .ql strong{color:var(--txt);font-weight:600}
+.doc-card .ops{display:flex;gap:12px;margin-top:8px;font-size:12px}
+.doc-sec{border-top:2px solid var(--line);padding-top:18px;margin-top:28px}
+.doc-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.doc-sec-head h2{margin:0;border:0;padding:0;font-size:20px;color:var(--acc)}
+.stage-todo{background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:14px 18px;margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .k{color:var(--dim);font-size:12px}
+.card .v{font-size:24px;font-weight:600;margin-top:2px}
+.card .v small{font-size:13px;color:var(--dim);font-weight:400}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:14px}
+.legend{display:flex;gap:16px;align-items:center;font-size:12px;color:var(--dim);margin:0 0 10px}
+.legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.legend .sw-line{display:inline-block;width:16px;height:0;border-top:2px dashed var(--warn);margin-right:5px;vertical-align:3px}
+.chart-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px}
+.chart-box .t{font-size:13px;font-weight:600;margin-bottom:4px}
+.chart{width:100%;height:auto;display:block}
+.chart .ax{fill:var(--dim);font-size:11px;text-anchor:middle}
+.chart .ax-y{text-anchor:end}
+.chart .val{fill:var(--txt);font-size:11px;text-anchor:middle;font-weight:600}
+.chart .tgt{fill:var(--warn);text-anchor:end}
+.exp-list{display:flex;flex-direction:column;gap:16px;margin:12px 0 24px}
+.exp-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px}
+.exp-card:hover{border-color:var(--acc)}
+.exp-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+.exp-title{font-size:16px;font-weight:700;color:var(--txt);text-decoration:none}
+.exp-title:hover{color:var(--acc)}
+.exp-id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:14px}
+.exp-enter{font-size:13px;color:var(--info);text-decoration:none;white-space:nowrap}
+.exp-enter:hover{text-decoration:underline}
+.exp-meta{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--dim);margin-bottom:10px}
+.exp-kv{display:grid;grid-template-columns:96px 1fr;gap:4px 12px;font-size:14px;margin:0 0 10px}
+.exp-kv dt{color:var(--dim)}
+.exp-kv dd{margin:0}
+.exp-card .tbl{margin:8px 0 2px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two>section{min-width:0}
+main.wide{max-width:1520px}
+@media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+.two{grid-template-columns:1fr}.pipe,.stagebar{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
+
+</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-03 19:38</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="" href="../docs/01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="../docs/07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../docs/02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../exps/01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../docs/06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="../docs/03.html" title="模型结构报告">模型结构报告</a><a class="" href="../docs/04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="../docs/05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="here" href="3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main><div class="stagebar"><a class="stage done" href="0.html"><div class="n">阶段 0</div><div class="t">需求</div><div class="s"><span class="badge b-ok">完成</span></div><div class="c">需求确认单</div></a><a class="stage done" href="1.html"><div class="n">阶段 1</div><div class="t">基线</div><div class="s"><span class="badge b-ok">完成</span></div><div class="c">基线实测与 prof</div></a><a class="stage done" href="2.html"><div class="n">阶段 2</div><div class="t">分析</div><div class="s"><span class="badge b-ok">完成</span></div><div class="c">4 份报告</div></a><a class="stage doing here" href="3.html"><div class="n">阶段 3</div><div class="t">实验</div><div class="s"><span class="badge b-warn">进行中</span></div><div class="c">计划 4 · 完成 2 · 进行中 0</div></a><a class="stage " href="4.html"><div class="n">阶段 4</div><div class="t">汇总</div><div class="s"><span class="badge b-dim">未开始</span></div><div class="c">待产出</div></a><a class="stage " href="5.html"><div class="n">阶段 5</div><div class="t">报告</div><div class="s"><span class="badge b-dim">未开始</span></div><div class="c">待产出</div></a></div><div class='stage-head'><div class='path'>阶段 3 · 实验 &nbsp; <span class="badge b-warn">进行中</span></div><div class='meta' style='margin:6px 0 0'>各独立实验的指标对比、实验卡与实验报告、经验条目。</div></div><h2>实验计划与进度</h2><p class='muted'>共 4 项：完成 2，进行中 0，未开始 2。计划占卡机时 170 分钟，已用 80 分钟。基线：<a href='../exps/01.html'>exp-base</a>。来源：<a href='../docs/06.html'>SE 点评与实验计划</a>。</p><div class='tbl'><table><thead><tr><th>编号</th><th>目标</th><th>FO</th><th>状态</th><th>结果</th><th>机时（计划 / 已用）</th></tr></thead><tbody><tr><td><a href='../exps/02.html'>exp1</a></td><td>图模式改为 decode 加 prefill</td><td>vllm</td><td><span class="badge b-ok">完成</span></td><td><span class="badge b-ok">有效</span> 修改后重试</td><td>40 分钟 / 35 分钟</td></tr><tr><td><a href='../exps/03.html'>exp2</a></td><td>GDN 融合算子</td><td>算子</td><td><span class="badge b-ok">完成</span></td><td><span class="badge b-ok">有效</span> 待定</td><td>50 分钟 / 45 分钟</td></tr><tr><td>exp3</td><td>分块预填充的调度循环</td><td>vllm</td><td><span class="badge b-dim">未开始</span></td><td><span class='muted'>—</span></td><td>35 分钟 / —</td></tr><tr><td>exp4</td><td>GroupedMatmul 权重读取走 INT8</td><td>量化</td><td><span class="badge b-dim">未开始</span></td><td><span class='muted'>—</span></td><td>45 分钟 / —</td></tr></tbody></table></div><h2>实验详情（2 个）</h2><div class='exp-list'><article class='exp-card'><div class='exp-head'><a class='exp-title' href='../exps/02.html'><span class='exp-id'>exp1_20261202_cudagraph</span> · prefill 侧开启图模式</a><a class='exp-enter' href='../exps/02.html'>进入实验页 →</a></div><div class='exp-meta'><span>实验卡审核 <span class="badge b-ok">通过</span></span><span>偏差归因 <span class="badge b-info">理论问题</span></span><span>复现 <span class='badge b-ok'>8/8</span></span></div><dl class='exp-kv'><dt>目的</dt><dd>图模式从只捕获 decode 改成 decode 加 prefill，TTFT 降多少。</dd><dt>SE 结论</dt><dd>修改后重试。有提升，但只有预期的一半，归因为理论问题（见第 2 节）。保留图模式的改动。下一步查分块预填充的调度循环，另开实验。</dd></dl><div class='tbl'><table class='cmp'><thead><tr><th>指标</th><th>基线</th><th class='hl'>预期</th><th class='hl'>实际</th><th>相对基线</th><th>相对预期</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>334.9</td><td class='hl'>310</td><td class='hl'>322.1</td><td>-3.8%</td><td>+3.9%</td></tr><tr><td>单卡 QPS</td><td>0.188</td><td class='hl'>—</td><td class='hl'>0.191</td><td>+1.6%</td><td>—</td></tr><tr><td>TPOT (ms)</td><td>11.41</td><td class='hl'>—</td><td class='hl'>11.12</td><td>-2.5%</td><td>—</td></tr><tr><td>输出吞吐 (tok/s)</td><td>561.7</td><td class='hl'>—</td><td class='hl'>572</td><td>+1.8%</td><td>—</td></tr><tr><td>MTP 接受率 (%)</td><td>75.7</td><td class='hl'>—</td><td class='hl'>75</td><td>-0.7 pp</td><td>—</td></tr></tbody></table></div></article><article class='exp-card'><div class='exp-head'><a class='exp-title' href='../exps/03.html'><span class='exp-id'>exp2_20261202_gdn_fused</span> · GDN 融合算子</a><a class='exp-enter' href='../exps/03.html'>进入实验页 →</a></div><div class='exp-meta'><span>实验卡审核 <span class="badge b-ok">通过</span></span><span>偏差归因 <span class="badge b-ok">一致</span></span><span>复现 <span class='badge b-warn'>6/8</span></span></div><dl class='exp-kv'><dt>目的</dt><dd>换用融合算子后，TTFT 降多少，数值是否一致。</dd><dt>SE 结论</dt><dd>待定</dd></dl><div class='tbl'><table class='cmp'><thead><tr><th>指标</th><th>基线</th><th class='hl'>预期</th><th class='hl'>实际</th><th>相对基线</th><th>相对预期</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>334.9</td><td class='hl'>313</td><td class='hl'>313.7</td><td>-6.3%</td><td>+0.2%</td></tr><tr><td>单卡 QPS</td><td>0.188</td><td class='hl'>—</td><td class='hl'>0.194</td><td>+3.2%</td><td>—</td></tr><tr><td>TPOT (ms)</td><td>11.41</td><td class='hl'>—</td><td class='hl'>11.05</td><td>-3.2%</td><td>—</td></tr><tr><td>输出吞吐 (tok/s)</td><td>561.7</td><td class='hl'>—</td><td class='hl'>581.1</td><td>+3.5%</td><td>—</td></tr><tr><td>MTP 接受率 (%)</td><td>75.7</td><td class='hl'>—</td><td class='hl'>70.9</td><td>-4.8 pp</td><td>—</td></tr></tbody></table></div></article></div><h2>各实验指标对比</h2><div class='legend'><span><i class='sw' style='background:var(--info)'></i>基线</span><span><i class='sw' style='background:var(--acc)'></i>独立实验</span><span><i class='sw-line'></i>目标值</span></div><div class='charts'><div class='chart-box'><div class='t'>TTFT (ms)</div><svg viewBox="0 0 560 196" class="chart" role="img"><rect width="560" height="196" fill="var(--panel)"/><line x1="68" x2="538" y1="162.0" y2="162.0" stroke="var(--line)"/><text x="62" y="166.0" class="ax ax-y">260.8</text><line x1="68" x2="538" y1="92.0" y2="92.0" stroke="var(--line)"/><text x="62" y="96.0" class="ax ax-y">304.7</text><line x1="68" x2="538" y1="22.0" y2="22.0" stroke="var(--line)"/><text x="62" y="26.0" class="ax ax-y">348.6</text><text x="146.3" y="184" class="ax">基线</text><rect x="114.3" y="43.9" width="64.0" height="118.1" rx="4" fill="var(--info)" fill-opacity="0.88"/><text x="146.3" y="37.9" class="val">334.9</text><text x="303.0" y="184" class="ax">exp1</text><rect x="271.0" y="64.3" width="64.0" height="97.7" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="303.0" y="58.3" class="val">322.1</text><text x="459.7" y="184" class="ax">exp2</text><rect x="427.7" y="77.7" width="64.0" height="84.3" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="459.7" y="71.7" class="val">313.7</text><line x1="68" x2="538" y1="131.4" y2="131.4" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5,4"/><text x="538" y="126.4" class="ax tgt">目标 280</text></svg></div><div class='chart-box'><div class='t'>单卡 QPS</div><svg viewBox="0 0 560 196" class="chart" role="img"><rect width="560" height="196" fill="var(--panel)"/><line x1="68" x2="538" y1="162.0" y2="162.0" stroke="var(--line)"/><text x="62" y="166.0" class="ax ax-y">0.18</text><line x1="68" x2="538" y1="92.0" y2="92.0" stroke="var(--line)"/><text x="62" y="96.0" class="ax ax-y">0.198</text><line x1="68" x2="538" y1="22.0" y2="22.0" stroke="var(--line)"/><text x="62" y="26.0" class="ax ax-y">0.215</text><text x="146.3" y="184" class="ax">基线</text><rect x="114.3" y="131.4" width="64.0" height="30.6" rx="4" fill="var(--info)" fill-opacity="0.88"/><text x="146.3" y="125.4" class="val">0.188</text><text x="303.0" y="184" class="ax">exp1</text><rect x="271.0" y="119.4" width="64.0" height="42.6" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="303.0" y="113.4" class="val">0.191</text><text x="459.7" y="184" class="ax">exp2</text><rect x="427.7" y="107.5" width="64.0" height="54.5" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="459.7" y="101.5" class="val">0.194</text><line x1="68" x2="538" y1="43.9" y2="43.9" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5,4"/><text x="538" y="38.9" class="ax tgt">目标 0.21</text></svg></div><div class='chart-box'><div class='t'>TPOT (ms)</div><svg viewBox="0 0 560 196" class="chart" role="img"><rect width="560" height="196" fill="var(--panel)"/><line x1="68" x2="538" y1="162.0" y2="162.0" stroke="var(--line)"/><text x="62" y="166.0" class="ax ax-y">10.89</text><line x1="68" x2="538" y1="92.0" y2="92.0" stroke="var(--line)"/><text x="62" y="96.0" class="ax ax-y">11.25</text><line x1="68" x2="538" y1="22.0" y2="22.0" stroke="var(--line)"/><text x="62" y="26.0" class="ax ax-y">11.61</text><text x="146.3" y="184" class="ax">基线</text><rect x="114.3" y="61.4" width="64.0" height="100.6" rx="4" fill="var(--info)" fill-opacity="0.88"/><text x="146.3" y="55.4" class="val">11.41</text><text x="303.0" y="184" class="ax">exp1</text><rect x="271.0" y="117.8" width="64.0" height="44.2" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="303.0" y="111.8" class="val">11.12</text><text x="459.7" y="184" class="ax">exp2</text><rect x="427.7" y="131.4" width="64.0" height="30.6" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="459.7" y="125.4" class="val">11.05</text><line x1="68" x2="538" y1="43.9" y2="43.9" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="5,4"/><text x="538" y="38.9" class="ax tgt">目标 11.5</text></svg></div><div class='chart-box'><div class='t'>输出吞吐 (tok/s)</div><svg viewBox="0 0 560 196" class="chart" role="img"><rect width="560" height="196" fill="var(--panel)"/><line x1="68" x2="538" y1="162.0" y2="162.0" stroke="var(--line)"/><text x="62" y="166.0" class="ax ax-y">554.9</text><line x1="68" x2="538" y1="92.0" y2="92.0" stroke="var(--line)"/><text x="62" y="96.0" class="ax ax-y">570.4</text><line x1="68" x2="538" y1="22.0" y2="22.0" stroke="var(--line)"/><text x="62" y="26.0" class="ax ax-y">586</text><text x="146.3" y="184" class="ax">基线</text><rect x="114.3" y="131.4" width="64.0" height="30.6" rx="4" fill="var(--info)" fill-opacity="0.88"/><text x="146.3" y="125.4" class="val">561.7</text><text x="303.0" y="184" class="ax">exp1</text><rect x="271.0" y="84.9" width="64.0" height="77.1" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="303.0" y="78.9" class="val">572</text><text x="459.7" y="184" class="ax">exp2</text><rect x="427.7" y="43.9" width="64.0" height="118.1" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="459.7" y="37.9" class="val">581.1</text></svg></div><div class='chart-box'><div class='t'>MTP 接受率 (%)</div><svg viewBox="0 0 560 196" class="chart" role="img"><rect width="560" height="196" fill="var(--panel)"/><line x1="68" x2="538" y1="162.0" y2="162.0" stroke="var(--line)"/><text x="62" y="166.0" class="ax ax-y">69.22</text><line x1="68" x2="538" y1="92.0" y2="92.0" stroke="var(--line)"/><text x="62" y="96.0" class="ax ax-y">73.06</text><line x1="68" x2="538" y1="22.0" y2="22.0" stroke="var(--line)"/><text x="62" y="26.0" class="ax ax-y">76.9</text><text x="146.3" y="184" class="ax">基线</text><rect x="114.3" y="43.9" width="64.0" height="118.1" rx="4" fill="var(--info)" fill-opacity="0.88"/><text x="146.3" y="37.9" class="val">75.7</text><text x="303.0" y="184" class="ax">exp1</text><rect x="271.0" y="56.6" width="64.0" height="105.4" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="303.0" y="50.6" class="val">75</text><text x="459.7" y="184" class="ax">exp2</text><rect x="427.7" y="131.4" width="64.0" height="30.6" rx="4" fill="var(--acc)" fill-opacity="0.88"/><text x="459.7" y="125.4" class="val">70.9</text></svg></div></div><div class='stage-head' style='border-left-color:var(--good);margin-top:18px'><strong>经验库</strong>：共 3 条（有效 1 条），记录理论与实际偏差的修正认识。 &nbsp; <a href='../docs/07.html'>查看经验库 →</a></div><p class='muted'>基线对照数据见 <a href='1.html'>阶段 1 · 基线</a>。</p></main></div></body></html>

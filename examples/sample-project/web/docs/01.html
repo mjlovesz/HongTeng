@@ -11,11 +11,26 @@ nav h2{font-size:12px;color:var(--dim);margin:14px 0 4px;letter-spacing:.06em;bo
 nav a{display:block;color:var(--txt);text-decoration:none;padding:4px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav a:hover{background:var(--line2)}
 nav a.here{background:var(--line);color:var(--acc)}
+nav details.nav-grp{margin:2px 0}
+nav summary.nav-st{list-style:none;display:flex;align-items:center;gap:4px;border-radius:6px;cursor:pointer;user-select:none}
+nav summary.nav-st::-webkit-details-marker{display:none}
+nav summary.nav-st::before{content:"▸";width:14px;flex-shrink:0;text-align:center;color:var(--dim);font-size:11px;transition:transform .15s}
+nav details.nav-grp[open]>summary.nav-st::before{transform:rotate(90deg)}
+nav summary.nav-st>a{flex:1;min-width:0;padding:4px 6px}
+nav a.nav-empty{display:flex;align-items:center;gap:4px;padding:4px 6px 4px 20px;color:var(--dim)}
+nav a.nav-empty:hover{color:var(--txt)}
+nav .nav-sub{margin:2px 0 6px 12px;padding-left:8px;border-left:1px solid var(--line)}
+nav .nav-sub a{font-size:12.5px;color:var(--dim);padding:3px 8px}
+nav .nav-sub a:hover{color:var(--txt)}
+nav .nav-sub a.here{color:var(--acc)}
+nav .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-right:4px;background:var(--line)}
+nav .dot.done{background:var(--good)}
+nav .dot.doing{background:var(--acc)}
+nav .dot.pause{background:var(--bad)}
 main{padding:26px 36px;max-width:1200px;min-width:0}
 a{color:var(--info)}
 h1{font-size:24px;margin:0 0 6px}
 h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
-h2.quick-title{color:var(--acc);border-color:var(--acc)}
 h2.self-title{color:var(--good);border-color:var(--good)}
 h3{font-size:15px;margin:18px 0 6px;color:var(--dim)}
 p{margin:8px 0}
@@ -31,12 +46,36 @@ th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-ali
 th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
 tr:nth-child(even) td{background:rgba(255,255,255,.015)}
 table.quick{border:2px solid var(--acc)}
-table.quick th{width:220px;color:var(--acc);background:rgba(233,162,59,.08);white-space:normal}
-table.quick td{font-weight:600}
+table.quick th{color:var(--acc);background:rgba(233,162,59,.08)}
 th.hl,td.hl{background:rgba(233,162,59,.09)}
 li.todo{list-style:none;margin-left:-18px}
 li.todo .box{display:inline-block;width:13px;height:13px;border:1px solid var(--dim);border-radius:3px;margin-right:8px;vertical-align:-1px}
 li.todo.done .box{background:var(--good);border-color:var(--good)}
+.plan-list{margin:10px 0 6px}
+.plan-item{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:8px;padding:10px 14px;margin:0 0 10px}
+.plan-item.p-done{border-left-color:var(--good)}
+.plan-item.p-doing{border-left-color:var(--acc)}
+.plan-item.p-todo{border-left-color:var(--line)}
+.plan-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.plan-no{font-weight:700;font-size:15px;color:var(--info)}
+.plan-fo{color:var(--dim)}
+.plan-time{color:var(--dim);margin-left:auto}
+.plan-aim{font-size:15px;font-weight:600;margin:6px 0 2px}
+.plan-meta{display:grid;grid-template-columns:88px 1fr;gap:2px 10px;margin:6px 0 0;font-size:13px}
+.plan-meta dt{color:var(--dim)}
+.plan-meta dd{margin:0}
+.chk{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1px solid var(--dim);border-radius:3px;font-size:11px;line-height:1;vertical-align:-2px;margin-right:4px}
+.chk.done{background:var(--good);border-color:var(--good);color:#0f1419;font-weight:700}
+.ev{font-size:12px;font-weight:600}
+.ev-ok{color:var(--good)}.ev-info{color:var(--info)}.ev-warn{color:var(--warn)}.ev-dim{color:var(--dim)}
+main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line);margin:8px 0}
+.md-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.md-tab{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--txt);text-decoration:none}
+.md-tab:hover{border-color:var(--acc);color:var(--acc)}
+.md-pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 20px;min-width:0}
+.md-pane-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
+.md-pane-head .src{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim)}
+.md-pane-head .title{font-size:16px;font-weight:700;color:var(--acc)}
 .meta{color:var(--dim);font-size:13px;margin:2px 0 14px}
 .meta .badge{margin-right:6px}
 .muted{color:var(--dim)}
@@ -48,13 +87,41 @@ li.todo.done .box{background:var(--good);border-color:var(--good)}
 .b-info{color:var(--info);border-color:var(--info)}
 .b-dim{color:var(--dim)}
 .pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:16px 0 6px}
-.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stage{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-decoration:none;color:var(--txt);transition:border-color .15s,transform .15s}
+.stage:hover{border-color:var(--acc);transform:translateY(-2px)}
 .stage .n{color:var(--dim);font-size:12px}
 .stage .t{font-weight:600;margin-top:2px}
 .stage .s{font-size:12px;margin-top:8px}
+.stage .c{color:var(--dim);font-size:12px;margin-top:4px}
 .stage.done{border-color:var(--good)}
 .stage.doing{border-color:var(--acc)}
 .stage.pause{border-color:var(--bad)}
+.stage.here{outline:2px solid var(--acc);outline-offset:1px}
+.stagebar{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 20px}
+.stagebar .stage{padding:8px 10px}
+.stagebar .stage .s{margin-top:4px;display:inline-block}
+.stagebar .stage .c{display:none}
+.stagebar .stage .n{font-size:11px}
+.stagebar .stage .t{font-size:14px}
+.stage-head{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:14px 18px;margin:0 0 20px}
+.stage-head .path{color:var(--info);font-size:13px}
+.stage-head .path span{color:var(--dim)}
+.doc-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:0 0 22px}
+.doc-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.doc-card:hover{border-color:var(--acc)}
+.doc-card .ty{color:var(--dim);font-size:12px}
+.doc-card .ti{font-size:15px;font-weight:600;margin-top:2px}
+.doc-card .ti a{color:var(--txt);text-decoration:none}
+.doc-card .ti a:hover{color:var(--acc)}
+.doc-card .st{margin-top:8px}
+.doc-card .au{color:var(--dim);font-size:12px;margin-top:4px}
+.doc-card .ql{font-size:13px;color:var(--dim);margin-top:6px;line-height:1.5}
+.doc-card .ql strong{color:var(--txt);font-weight:600}
+.doc-card .ops{display:flex;gap:12px;margin-top:8px;font-size:12px}
+.doc-sec{border-top:2px solid var(--line);padding-top:18px;margin-top:28px}
+.doc-sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.doc-sec-head h2{margin:0;border:0;padding:0;font-size:20px;color:var(--acc)}
+.stage-todo{background:var(--panel);border:1px dashed var(--line);border-radius:10px;padding:14px 18px;margin:0 0 22px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .card .k{color:var(--dim);font-size:12px}
@@ -87,21 +154,23 @@ li.todo.done .box{background:var(--good);border-color:var(--good)}
 .exp-card .tbl{margin:8px 0 2px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
 .two>section{min-width:0}
+main.wide{max-width:1520px}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
-.two{grid-template-columns:1fr}.pipe{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
-</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-02 20:00</div><a class="" href="../index.html">进度首页</a><h2>文档</h2><a class="here" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">示例项目：Qwen 某模型 8 卡推理调优</a><a class="" href="02.html" title="需求确认单">需求确认单</a><a class="" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="07.html" title="经验库">经验库</a><h2>实验</h2><a class="" href="../exps/01.html" title="基线">基线</a><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></nav><main><h1>示例项目：Qwen 某模型 8 卡推理调优</h1>
-<p>一句话目标：把 TTFT 从 335 ms 降到 280 ms 以下，TPOT 不劣化。示例数据，取自真实实验的量级。</p>
+.two{grid-template-columns:1fr}.pipe,.stagebar{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
+
+</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-03 19:38</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="here" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../exps/01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main><h1>示例项目：Qwen 某模型 8 卡推理调优</h1>
+<p>一句话目标：把 TTFT 从 335 ms 降到 280 ms 以下、单卡 QPS 提到 0.21 以上，TPOT 不劣化。示例数据，取自真实实验的量级。</p>
 <h2>目标与指标</h2>
-<p>“键”用于 web 画各实验对比柱状图，要和实验报告头部的指标 JSON 的键一致。</p>
-<div class="tbl"><table class=""><thead><tr><th>指标</th><th>键</th><th>基线</th><th>目标</th><th>当前</th><th>达成</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>ttft_ms</td><td>334.9</td><td>280</td><td>313.7</td><td>否</td></tr><tr><td>TPOT (ms)</td><td>tpot_ms</td><td>11.41</td><td>11.5</td><td>11.05</td><td>是</td></tr><tr><td>输出吞吐 (tok/s)</td><td>throughput_tok_s</td><td>561.7</td><td></td><td>581.1</td><td></td></tr><tr><td>prefix cache 命中率 (%)</td><td>apc_pct</td><td>40.2</td><td>40±3</td><td>40.2</td><td>是</td></tr></tbody></table></div>
-<p>优先级：TTFT &gt; TPOT &gt; 吞吐。显存是约束。</p>
+<p>“键”用于 web 画各实验对比柱状图，要和实验报告头部的指标 JSON 的键一致。prefix cache 命中率（40±3%）属于负载输入约束与门禁，见需求确认单第 2 节。</p>
+<div class="tbl"><table class="quick"><thead><tr><th>指标</th><th>键</th><th>基线</th><th>目标</th><th>当前</th><th>达成</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>ttft_ms</td><td>334.9</td><td>280</td><td>313.7</td><td>否</td></tr><tr><td>单卡 QPS</td><td>qps_per_card</td><td>0.188</td><td>0.21</td><td>0.194</td><td>否</td></tr><tr><td>TPOT (ms)</td><td>tpot_ms</td><td>11.41</td><td>11.5</td><td>11.05</td><td>是</td></tr><tr><td>输出吞吐 (tok/s)</td><td>throughput_tok_s</td><td>561.7</td><td></td><td>581.1</td><td></td></tr></tbody></table></div>
+<p>优先级：TTFT &gt; 单卡 QPS &gt; TPOT。显存与输入命中率是约束。</p>
 <h2>测试口径</h2>
-<p>见 <code>reports/需求确认单.md</code> 第 3 节。</p>
+<p>见 <code>reports/需求确认单.md</code> 第 2 节。</p>
 <h2>环境</h2>
 <p>示例，不含真实地址。</p>
 <div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>机器与容器</td><td>测试机 A，容器 perf-8npu</td></tr><tr><td>卡</td><td>8 张，本项目用 0 到 3</td></tr><tr><td>框架与版本</td><td>vllm-ascend 0.30.0</td></tr><tr><td>模型与权重</td><td>某混合注意力 MoE 模型，W8A8 权重</td></tr></tbody></table></div>
 <h2>机时</h2>
-<div class="tbl"><table class=""><thead><tr><th>预算（分钟）</th><th>已用</th><th>剩余</th></tr></thead><tbody><tr><td>2400</td><td>185</td><td>2215</td></tr></tbody></table></div>
+<div class="tbl"><table class=""><thead><tr><th>预算（分钟）</th><th>已用</th><th>剩余</th></tr></thead><tbody><tr><td>2400</td><td>140</td><td>2260</td></tr></tbody></table></div>
 <h2>阶段状态</h2>
 <div class="tbl"><table class=""><thead><tr><th>阶段</th><th>状态</th><th>主产出</th><th>备注</th></tr></thead><tbody><tr><td>0 需求</td><td>完成</td><td>reports/需求确认单.md</td><td></td></tr><tr><td>1 基线</td><td>完成</td><td>exps/exp-base/RESULT.md</td><td></td></tr><tr><td>2 分析</td><td>完成</td><td>reports/SE点评与实验计划.md</td><td></td></tr><tr><td>3 实验</td><td>进行中</td><td>exps/ 下各实验目录</td><td>exp2 等待 SE 审报告</td></tr><tr><td>4 汇总</td><td>未开始</td><td>reports/调优方案.md、reports/验收报告.md</td><td></td></tr><tr><td>5 报告</td><td>未开始</td><td>reports/最终报告.md、HANDOVER.md</td><td></td></tr></tbody></table></div>
 <h2>进行中的实验</h2>
@@ -118,4 +187,4 @@ li.todo.done .box{background:var(--good);border-color:var(--good)}
 <li>证据入口：见上表。</li>
 <li>未解决问题：无。</li>
 <li>建议下一步：同上。</li>
-</ul><div class="foot">来源：PROJECT.md · 状态：完成 · 由 web.py 生成，不要手改本页</div></main></div></body></html>
+</ul><div class="foot">源文件：<code>PROJECT.md</code> · 状态：完成 · 由 web.py 渲染，请直接编辑原 Markdown</div></main></div></body></html>

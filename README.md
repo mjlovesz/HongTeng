@@ -1,4 +1,4 @@
-# LiuStarAgents
+# SixAgents
 
 推理性能调优的多角色协同 skill，用于昇腾 NPU 上的大模型推理。
 
@@ -18,26 +18,26 @@ littlesix/
 ├── AGENTS.md           主会话入口
 ├── examples/
 │   └── sample-project/ 样例项目，含已生成的 web/index.html
-└── .agents/skills/LiuStarAgents/
+└── .agents/skills/SixAgents/
     ├── SKILL.md        入口：流程、角色、规则、文档约定
     ├── roles/          角色文件。fo/registry.md 是 FO 清单，可增减
     ├── templates/      12 个模板
-    ├── knowledge/      口径、实验目录、理论先行、profiling、远端操作、代码管理、踩坑、CANNBot 分配
-    └── scripts/        new_exp.py 建实验目录；web.py 生成 web
+    ├── knowledge/      口径、实验目录、理论先行、profiling（含 prof-report/）、远端操作、代码管理、踩坑、CANNBot 分配
+    └── scripts/        new_exp.py 建实验目录；prof_report/ 模型结构与算子耗时树表；web.py 生成 web
 ```
 
 ## 怎么用
 
 1. 在这个目录下打开 ZCode。skill 放在 `.agents/skills/`，ZCode 会自动识别。
-2. 在别的项目里用，把 `.agents/skills/LiuStarAgents` 整个目录复制到那个项目的 `.agents/skills/` 下。
-3. 新开一轮对话，说调优需求，或者输入 `/skill LiuStarAgents <你的需求>`。
+2. 在别的项目里用，把 `.agents/skills/SixAgents` 整个目录复制到那个项目的 `.agents/skills/` 下。
+3. 新开一轮对话，说调优需求，或者输入 `/skill SixAgents <你的需求>`。
 4. 主会话会先确认项目目录，建 `PROJECT.md`，然后从需求阶段开始派发。
 
 脚本用纯标准库，`python -I` 运行，不需要装包。
 
 ## CANNBot 的 skill
 
-分配表在 `knowledge/cannbot-map.md`。本机的 CANNBot skill 装在 `s2a/.zcode/skills/`，只在这个工作区可见。要在别的项目里用，需要把它们复制或链接过去。
+分配表在 `knowledge/cannbot-map.md`。CANNBot skill 安装在当前项目的 `.zcode/skills/`（共 210 个），由 `.gitignore` 忽略，不纳入 git 管理。要在别的项目里用，复制到目标项目的 `.zcode/skills/` 下即可。
 
 ## 设计上没做的事
 
