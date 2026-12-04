@@ -64,7 +64,7 @@
 | 风险点 | 强制隔离做法 |
 |---|---|
 | 卡位、端口与目录 | 每槽独立绑定 `ASCEND_RT_VISIBLE_DEVICES`、API 端口、HCCL/Ray 端口（如 `MASTER_PORT`、`HCCL_IF_PORT`）、日志与 prof 输出目录 |
-| CPU / NUMA 争抢 | 按 `npu-smi info -t topo` 或 PCIe 亲和性把不同卡槽绑到不同 NUMA 节点（`numactl` / `taskset`），对应压测发包进程也绑同节点 |
+| CPU / NUMA 争抢 | 默认绑 CPU：每个卡槽分一组自己的 CPU 核，卡槽之间不重叠（引擎流程写在契约卡槽的 `cpus`，旧流程写在需求确认单的环境核对）。服务进程和压测发包进程都绑在这组核上（`taskset -c`、`numactl`，或容器的 cpuset）。核按 `npu-smi info -t topo` 或 PCIe 亲和性，从卡所在的 NUMA 节点里选 |
 | 重度 prof 解析争抢 IO/CPU | 在线开窗采 prof 可与正式压测并行；重度 `msprof` 导出/解析吃满 CPU 和磁盘，禁止在同机另一槽跑正式压测时启动（错峰、限核降优先级，或把 CSV 拉回本地解析） |
 | host prof 控制块冲突 | `service_host_profiling` 控制块在容器 `/dev/shm` 内共享：同容器同一时间只允许一个槽开 host prof；双 prof 槽须分容器 |
 | 波动门禁与终验回退 | 并行测量若波动范围大于单槽基线，立即降回单槽重测；最终组合终验默认单槽独占 |

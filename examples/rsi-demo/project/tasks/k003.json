@@ -1,0 +1,108 @@
+{
+  "task_id": "k003",
+  "kind": "propose",
+  "ref": "vllm",
+  "role": "Proposer（vllm）",
+  "objective": "读基线、经验和已证伪集，产出候选",
+  "todo": [
+    "每个候选写：generator、title、mechanism_key、params_key、assumption_keys、expected、confidence、cost_tier、changes、numerics_changed、budget_npu_minutes",
+    "主指标的预期要写区间、上界和推导依据",
+    "对照已证伪集，没有新证据不重提",
+    "只提契约边界内的改动"
+  ],
+  "inputs": {},
+  "output": {
+    "path": "tasks/out/propose-k003.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "候选文件是列表；提不出新的合格候选就交空列表，不硬凑",
+    "mechanism_key 与 params_key 合起来是去重键",
+    "budget_npu_minutes 不能超过剩余预算"
+  ],
+  "context": {
+    "generator": "vllm",
+    "primary": "ttft_ms",
+    "metrics": {
+      "ttft_ms": {
+        "direction": "lower"
+      },
+      "tpot_ms": {
+        "direction": "lower"
+      },
+      "qps_per_card": {
+        "direction": "higher"
+      },
+      "throughput_tok_s": {
+        "direction": "higher"
+      }
+    },
+    "baseline": {
+      "ttft_ms": {
+        "median": 334.9,
+        "lo": 333.56,
+        "hi": 336.24
+      },
+      "qps_per_card": {
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054
+      },
+      "throughput_tok_s": {
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843
+      },
+      "tpot_ms": {
+        "median": 11.41,
+        "lo": 11.364,
+        "hi": 11.456
+      }
+    },
+    "targets": {
+      "ttft_ms": 300
+    },
+    "sla": {
+      "tpot_ms": 11.5,
+      "ttft_ms": 450
+    },
+    "boundary": {
+      "params": true,
+      "code": true,
+      "operators": true,
+      "quant": true,
+      "speculative": true
+    },
+    "workload": {
+      "input_len": 11500,
+      "output_len": 200,
+      "hit_rate_window": [
+        0.37,
+        0.43
+      ],
+      "concurrency_points": [
+        1,
+        4,
+        8,
+        16,
+        32
+      ],
+      "cards": 4,
+      "warmup_requests": 64,
+      "repeats_formal": 5
+    },
+    "remaining_minutes": 700.0,
+    "recent_trials": [],
+    "already_taken": [
+      {
+        "mechanism_key": "baseline",
+        "params_key": "baseline",
+        "status": "in_trial"
+      }
+    ],
+    "falsified": [],
+    "experiences": [],
+    "adopted": []
+  },
+  "issued_at": "2026-12-04T23:43:25+08:00"
+}

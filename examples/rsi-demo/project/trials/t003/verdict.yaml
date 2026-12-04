@@ -1,0 +1,30 @@
+{
+  "attribution": "theory",
+  "narrative": "图前准备从 24 降到 13 ms",
+  "evidence": [
+    "hostprof/"
+  ],
+  "adopt": false,
+  "experiences": [
+    {
+      "kind": "pitfall",
+      "statement": "只融合 RMSNorm 时，算子省下的时间被图前准备吃掉，端到端没有收益",
+      "evidence": [
+        "trials/t003/prof"
+      ],
+      "trigger": {
+        "domains": [
+          "vllm"
+        ],
+        "topics": [
+          "图模式"
+        ],
+        "change_types": [
+          "params"
+        ]
+      }
+    }
+  ],
+  "repeated_pitfalls": [],
+  "reviewed_by": "se"
+}

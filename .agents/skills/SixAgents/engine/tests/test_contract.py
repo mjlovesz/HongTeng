@@ -33,6 +33,16 @@ class ValidateTest(unittest.TestCase):
         e = self.errors(slots=[s[0], both])
         self.assertTrue(any("同一张卡" in x for x in e) and any("端口段" in x for x in e), e)
 
+    def test_slot_cpus_do_not_overlap(self):
+        """cpus 可选。写了就是非空的 CPU 核号列表，卡槽之间不能重叠。"""
+        s = F.base_contract()["slots"]
+        a, b = dict(s[0], cpus=[0, 1, 2]), dict(s[1], cpus=[3, 4, 5])
+        self.assertEqual(self.errors(slots=[a, b]), [])
+        self.assertEqual(self.errors(slots=[a, s[1]]), [])
+        self.assertTrue(any("同一个 CPU 核" in x for x in self.errors(slots=[a, dict(b, cpus=[2, 4])])))
+        for bad in ([], [0, "x"], [-1]):
+            self.assertTrue(any("cpus 要是非空的 CPU 核号列表" in x for x in self.errors(slots=[dict(a, cpus=bad), b])), bad)
+
     def test_goal_and_metrics(self):
         e = self.errors(goal={"primary": "nope", "sla": {"also_nope": 1}, "targets": {"x": 2}})
         self.assertEqual(len(e), 3, e)

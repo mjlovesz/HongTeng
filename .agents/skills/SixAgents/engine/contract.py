@@ -140,7 +140,7 @@ def _validate_slots(slots) -> list:
     e = []
     if not (isinstance(slots, list) and slots):
         return ["slots 至少要有一个卡槽"]
-    seen_cards, seen_ports, seen_ids = set(), [], set()
+    seen_cards, seen_ports, seen_ids, seen_cpus = set(), [], set(), {}
     for s in slots:
         if not isinstance(s, dict) or not all(k in s for k in ("slot_id", "cards", "container", "ports")):
             e.append("每个卡槽要写 slot_id、cards、container、ports")
@@ -163,6 +163,16 @@ def _validate_slots(slots) -> list:
             if lo <= phi and plo <= hi:
                 e.append("卡槽 %s 的端口段和别的卡槽重叠" % s["slot_id"])
         seen_ports.append((lo, hi))
+        cpus = s.get("cpus")  # 可选：这个卡槽绑定的 CPU 核。写了就不能和别的卡槽重叠
+        if cpus is None:
+            continue
+        if not (isinstance(cpus, list) and cpus and all(isinstance(x, int) and x >= 0 for x in cpus)):
+            e.append("卡槽 %s 的 cpus 要是非空的 CPU 核号列表" % s["slot_id"])
+            continue
+        for core in cpus:
+            if core in seen_cpus:
+                e.append("卡槽 %s 和卡槽 %s 用了同一个 CPU 核 %d" % (s["slot_id"], seen_cpus[core], core))
+            seen_cpus.setdefault(core, s["slot_id"])
     return e
 
 

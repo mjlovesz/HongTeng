@@ -63,9 +63,18 @@ def rank(ctx, trial, weights=None, cand=None) -> float:
     return round(w["gain"] * gain + w["confidence"] * float(cand["confidence"] or 0) - w["cost"] * cost, 6)
 
 
-def audit_ok(ctx) -> bool:
-    """自测用的临时项目不查审计记录。真实项目要求：当前工具层指纹下有一条通过的审计。"""
+def audit_required(ctx) -> bool:
+    """上机前要不要评测器审计。默认不要：评测走固定的流程，评分只读原始文件，默认假设子代理不作弊。
+    契约的必停点（autonomy.mandatory_stops）里列了 audit 的项目才要。自测用的临时项目一律不要。"""
     if getattr(ctx, "self_test", False):
+        return False
+    stops = ((getattr(ctx, "_contract", None) or {}).get("autonomy") or {}).get("mandatory_stops") or []
+    return "audit" in stops
+
+
+def audit_ok(ctx) -> bool:
+    """就审计这一项，项目现在能不能上机出租约。要求审计的项目，要有当前工具层指纹下一条通过的审计。"""
+    if not audit_required(ctx):
         return True
     row = ctx.reg.one("SELECT * FROM audits ORDER BY id DESC LIMIT 1")
     return bool(row and row["passed"] and row["harness_sha256"] == ctx.harness)

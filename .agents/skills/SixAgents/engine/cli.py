@@ -5,16 +5,20 @@
     python -I cli.py <命令> --project <项目目录> [...]
 
 命令（每条都幂等，可以重跑）：
-  next                 拿下一步：一个 TaskSpec（派给子代理）或一个停点
+  next                 拿下一步：一个 TaskSpec（派给子代理）或一个停点。能派的活并行派：连着跑 next，
+                       每次给一个还没派过的任务，直到返回里带 reissued: true（在途任务里最早的一个），这一轮就派完了。
+                       同一个 task_id 不要重复派发；status 的 in_flight 列出全部在途任务
   submit --task k003   收回执：校验子代理写的输出文件，通过才跳转状态
   status               看阶段、预算、champion、试次、任务
   render               从注册表生成 STATE.md
+  web                  从注册表生成离线 web（总览、阶段页、试次页、系统说明）
   verify               校验事件日志的链、末条记录和工具层指纹；ok 为 true 才算完整
   人跑的命令（agent 不跑）：
   approve-contract --approver 名字      批契约，冻结契约和工具层指纹
   add-budget --minutes N --approver 名字
   stop --approver 名字 --reason 原因      resume --approver 名字      deliver --approver 名字
-  audit [--allow-legacy]               评测器审计：内置攻击清单逐条注入，全部拦下才记通过
+  audit [--allow-legacy]               评测器审计：内置攻击清单逐条注入，按内置标准契约跑，全部拦下才记通过。
+                                       它是改过 engine 之后的自测；契约的 mandatory_stops 里列了 audit，才在上机前必停
   seal --payload 名字 --file 载荷.json    登记密封载荷
   proposal approve|revoke|release --id p001 --approver 名字；proposal transfer-check
   experience invalidate --id x001 --reason 原因
@@ -24,7 +28,7 @@
 
 退出码：0 正常；2 命令出错或回执被拒（stdout 里仍有 ok=false 和原因）；verify 整体不过时 ok=false 但退出码是 0，调用方要看 ok。
 停点（kind=stop）不是错误，reason 是停的原因：audit_required、seal_required、waiting、final_failed、awaiting_human_approval、
-project_complete 等，action 里写了接下来由谁做什么。审计没过时，除摸底（survey）外不发任何任务。
+project_complete 等，action 里写了接下来由谁做什么。契约把 audit 列为必停点而审计没过时，除摸底（survey）外不发任何任务。
 
 文件落点：
   <项目>/contract.yaml、state.db（含链式事件日志）、tasks/、trials/、final/、STATE.md
@@ -55,6 +59,7 @@ from engine import proposals  # noqa: E402
 from engine import render as render_mod  # noqa: E402
 from engine import util  # noqa: E402
 from engine import vault as vault_mod  # noqa: E402
+from engine import webview  # noqa: E402
 from engine.registry import jload  # noqa: E402
 
 HUMAN_ONLY = {"approve-contract", "add-budget", "stop", "resume", "deliver", "audit", "seal", "proposal", "experience"}
@@ -71,11 +76,13 @@ def build_parser():
         s.add_argument("--tasks-root", default=None, help="密封载荷的根目录，默认是仓库下的 tasks/")
         return s
 
-    p("next", "拿下一步 TaskSpec 或停点").add_argument("--redo", metavar="TASK", help="把用尽重试的任务重新发出")
+    p("next", "拿下一步 TaskSpec 或停点；连着跑到返回带 reissued 为止").add_argument("--redo", metavar="TASK", help="把用尽重试的任务重新发出")
     p("submit", "交回执").add_argument("--task", required=True)
     st = p("status", "看状态")
     st.add_argument("--events", type=int, default=0, help="同时列出最近 N 条事件")
     p("render", "生成 STATE.md")
+    w = p("web", "生成离线 web")
+    w.add_argument("--out", default="web", help="输出目录，相对项目目录，默认 web")
     p("verify", "校验事件日志和工具层指纹").add_argument("--audit", action="store_true", help="同时重跑评测器审计（只报告，不记）")
     p("metrics", "算内环度量")
 
@@ -186,6 +193,8 @@ def main(argv=None) -> int:
             return _emit(out)
         if a.cmd == "render":
             return _emit({"ok": True, "path": str(render_mod.render(ctx))})
+        if a.cmd == "web":
+            return _emit({"ok": True, "path": str(webview.render_web(ctx, a.out))})
         if a.cmd == "verify":
             live = ctx.reg.all("SELECT trial_id, card_sha256 FROM trials WHERE card_sha256 IS NOT NULL AND card_sha256!=''"
                                " AND status IN ('planned','prepared','deferred','leased','running')")

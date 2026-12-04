@@ -190,8 +190,10 @@ def _admit(ctx, x, batch_at) -> tuple:
 
 @_step("propose")
 def propose(ctx, spec, data):
-    if not isinstance(data, list) or not data:
-        raise SubmitError(["候选清单要是非空列表"])
+    """候选清单是列表，可以是空的：提不出新的合格候选就交空列表，算一轮空提案，不硬凑。
+    连续 stop.empty_rounds 轮没有候选准入，内环才按无候选收口；有一轮准入了，计数从头来。"""
+    if not isinstance(data, list):
+        raise SubmitError(["候选清单要是列表"])
     admitted, rejected = [], []
     batch_at = util.now()  # 一批共用一个时间戳：回放和排序都按批次分组，不能因为跨了秒被拆开
     for x in data:
@@ -199,8 +201,7 @@ def propose(ctx, spec, data):
         (admitted if tid else rejected).append(
             {"trial_id": tid, "title": x.get("title") if isinstance(x, dict) else str(x)} if tid
             else {"title": x.get("title") if isinstance(x, dict) else str(x), "reasons": errs})
-    if not admitted:
-        ctx.reg.meta_set("empty_rounds", ctx.reg.meta_get("empty_rounds", 0) + 1)
+    ctx.reg.meta_set("empty_rounds", 0 if admitted else ctx.reg.meta_get("empty_rounds", 0) + 1)
     return {"admitted": admitted, "rejected": rejected}
 
 

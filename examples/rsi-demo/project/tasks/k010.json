@@ -1,0 +1,104 @@
+{
+  "task_id": "k010",
+  "kind": "plan_card",
+  "ref": "t003",
+  "role": "Implementer",
+  "objective": "写实验卡",
+  "todo": [
+    "读候选、基线分数、检索到的经验",
+    "写理论分析四项",
+    "写主指标的预期区间和上界，附推导依据",
+    "写机制成立和不成立各应看到什么",
+    "写改动白名单、试次计划、资源、验收标准",
+    "compare_to 指向当前 champion"
+  ],
+  "inputs": {
+    "candidate": {
+      "generator": "operators",
+      "title": "只融合 RMSNorm 算子",
+      "mechanism_key": "operators.fuse_rmsnorm",
+      "params_key": "fuse=rmsnorm",
+      "assumption_keys": [
+        "decode_bound"
+      ],
+      "expected": {
+        "ttft_ms": {
+          "baseline": 334.9,
+          "range": [
+            300,
+            310
+          ],
+          "upper": 305,
+          "basis": "算子耗时下界推算"
+        },
+        "tpot_ms": {
+          "range": [
+            10.8,
+            12.0
+          ],
+          "basis": "基线波动"
+        }
+      },
+      "confidence": 0.7,
+      "cost_tier": "high",
+      "changes": {
+        "types": [
+          "params"
+        ],
+        "files": [],
+        "keys": [
+          "graph_mode"
+        ]
+      },
+      "numerics_changed": false,
+      "risk": [
+        "捕获失败"
+      ],
+      "budget_npu_minutes": 30,
+      "evidence": []
+    },
+    "experiences": [],
+    "review_comments": null
+  },
+  "output": {
+    "path": "trials/t003/card.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "预期要在看到数据之前定死，必须是区间，不能是点估计",
+    "验收标准必须能用数据判定，且含主指标一条",
+    "改动白名单不能超出契约的优化边界",
+    "上一次审卡被打回时要按意见改，三次打回候选作废"
+  ],
+  "context": {
+    "required": [
+      "theory（what、why_faster、question、hypothesis 四项）",
+      "expected（主指标要有 range、upper、basis）",
+      "mechanism_holds_if、mechanism_fails_if",
+      "trial_plan（列表）",
+      "changes（types 与候选一致，files 是白名单）",
+      "numerics_changed",
+      "resources（cards、npu_minutes、hostprof）",
+      "acceptance",
+      "compare_to",
+      "cited_experiences"
+    ],
+    "acceptance_ops": {
+      "lt/le/gt/ge": "value",
+      "between": "range: [下限, 上限]",
+      "within_pct": "value（相对基线的百分比）"
+    },
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
+    "compare_to": "t001",
+    "resources": {
+      "cards": 4
+    },
+    "numerics_changed": false
+  },
+  "issued_at": "2026-12-04T23:43:26+08:00"
+}

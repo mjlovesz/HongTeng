@@ -1,7 +1,10 @@
 """编排器：next 给出下一步的 TaskSpec 或停点；submit 收回执、校验、跳转状态。
 
-控制流都在这里，agent 只看到当前一步。所有命令幂等，任何一步停机后重跑同一条命令就接着走。
+控制流都在这里。所有命令幂等，任何一步停机后重跑同一条命令就接着走。
 编排器不调模型、不启动 agent：主会话跑命令，拿到 TaskSpec，派子代理，交回执。
+能派的活并行派：连着跑 next，每次给一个还没派过的任务，直到没有新活，才把在途任务里最早的一个交回
+（带 reissued: true）。同时在机器上跑的试次数只受卡槽数限制；在途试次的总数受 strategy.max_active_trials 限制，
+没写就按卡槽数算。同一个 task_id 不要重复派发。
 """
 import json
 from pathlib import Path
@@ -61,7 +64,16 @@ def summary(ctx) -> dict:
             "adopted": [r["trial_id"] for r in reg.all("SELECT trial_id FROM adopted ORDER BY rowid")],
             "tasks_issued": reg.one("SELECT COUNT(*) AS n FROM tasks WHERE status='issued'")["n"],
             "tasks_exhausted": reg.one("SELECT COUNT(*) AS n FROM tasks WHERE status='exhausted'")["n"],
+            "in_flight": [dict(r) for r in reg.all(
+                "SELECT task_id, kind, ref, attempts FROM tasks WHERE status='issued' ORDER BY rowid")],
             "no_gain": reg.meta_get("no_gain", 0), "empty_rounds": reg.meta_get("empty_rounds", 0)}
+
+
+def max_active(ctx) -> int:
+    """在途试次的上限：准备中、上机中、等裁定的试次都算。契约写了 strategy.max_active_trials 就用它；
+    没写按卡槽数算，每个卡槽配两个，一个在跑、一个在准备，卡槽不会空等。"""
+    v = (ctx.contract.get("strategy") or {}).get("max_active_trials")
+    return int(v) if v else max(2, 2 * len(ctx.contract["slots"]))
 
 
 def halt(reason, **extra):
@@ -275,6 +287,12 @@ def engine_step(ctx) -> bool:
     return False
 
 
+def _inflight(ctx) -> int:
+    """在途试次数：排队、准备、上机、等裁定的都算。"""
+    marks = ",".join("?" * len(state.ACTIVE_TRIAL_STATUSES))
+    return ctx.reg.one("SELECT COUNT(*) AS n FROM trials WHERE status IN (%s)" % marks, *state.ACTIVE_TRIAL_STATUSES)["n"]
+
+
 def stop_reason(ctx):
     reg, c = ctx.reg, ctx.contract
     if reg.meta_get("stop_requested"):
@@ -286,8 +304,8 @@ def stop_reason(ctx):
         return "wall_clock"
     if reg.meta_get("no_gain", 0) >= c["stop"]["no_gain_trials"]:
         return "no_gain"
-    if reg.meta_get("empty_rounds", 0) >= c["stop"]["empty_rounds"]:
-        return "no_candidates"
+    if reg.meta_get("empty_rounds", 0) >= c["stop"]["empty_rounds"] and not _inflight(ctx):
+        return "no_candidates"  # 连续空提案到了上限，而且在途的试次都跑完了
     return None
 
 
@@ -359,7 +377,7 @@ def execute_spec(ctx, trial, lease) -> dict:
     numerics = bool(trial["numerics_changed"])
     ctx_info = {
         "trial_id": tid, "baseline": is_base, "title": trial["title"],
-        "slot": {k: slot.get(k) for k in ("slot_id", "cards", "container", "ports", "numa", "workdir")},
+        "slot": {k: slot.get(k) for k in ("slot_id", "cards", "container", "ports", "numa", "cpus", "workdir")},
         "approved_minutes": lease["approved_minutes"],
         "workload": dict(c["workload"], work_point=None if is_base else reg.meta_get("work_point")),
         "card": "trials/%s/card.yaml" % tid if not is_base else None,
@@ -374,7 +392,9 @@ def execute_spec(ctx, trial, lease) -> dict:
     todo = [
         "1. 只读核对卡位、容器、占用进程。卡被别人占着就停下报告；契约 authorized 没写的清场动作不要做",
         "2. 核对实际加载的提交和 .so 路径与实现记录一致" if not is_base else "2. 核对加载的代码版本、权重和插件，记下校验值",
-        "3. 建日志目录，按卡启动服务，预热 %s 个请求" % c["workload"]["warmup_requests"],
+        "3. 建日志目录，按卡启动服务，预热 %s 个请求%s" % (
+            c["workload"]["warmup_requests"],
+            "。服务进程和压测发包进程都绑到卡槽的 cpus 上" if slot.get("cpus") else ""),
         "4. 跑约定用例（正确性）。不跑完不进正式测量",
     ]
     if is_base:
@@ -473,18 +493,27 @@ def card_doc(c) -> dict:
 
 # ---------------- 选下一步 ----------------
 
+def _task_out(ctx, kind, ref) -> bool:
+    """这一步的任务已经发出、还没交回。"""
+    return bool(ctx.reg.one("SELECT 1 FROM tasks WHERE status='issued' AND kind=? AND ref IS ?", kind, ref))
+
+
 def choose(ctx):
+    """挑一件现在就能做、而且还没派出去的活。同一步的任务在途，就去看下一件，不等它。
+    先后顺序是先把最早的试次往前推，它的一步在途，再看下一个试次。所以连着跑 next，能派的活一个一个都会派出去。"""
     reg, phase = ctx.reg, ctx.reg.meta_get("phase")
     ex = reg.one("SELECT task_id FROM tasks WHERE status='exhausted' ORDER BY rowid LIMIT 1")
     if ex:
         return halt("task_exhausted", task_id=ex["task_id"], action="人看过错误后跑 redo，或改掉问题再 redo")
-    t = reg.one("SELECT * FROM trials WHERE status='leased' ORDER BY rowid LIMIT 1")
-    if t:
+    for t in reg.all("SELECT * FROM trials WHERE status='leased' ORDER BY rowid"):
+        if _task_out(ctx, "execute", t["trial_id"]):
+            continue
         lease = reg.one("SELECT * FROM leases WHERE trial_id=? AND status='active'", t["trial_id"])
         return execute_spec(ctx, t, lease)
-    t = reg.one("SELECT * FROM trials t WHERE t.status='scored' AND t.kind='normal' AND NOT EXISTS"
-                " (SELECT 1 FROM verdicts v WHERE v.trial_id=t.trial_id) ORDER BY t.rowid LIMIT 1")
-    if t:
+    for t in reg.all("SELECT * FROM trials t WHERE t.status='scored' AND t.kind='normal' AND NOT EXISTS"
+                     " (SELECT 1 FROM verdicts v WHERE v.trial_id=t.trial_id) ORDER BY t.rowid"):
+        if _task_out(ctx, "verdict", t["trial_id"]):
+            continue
         return make_task(ctx, "verdict", t["trial_id"], "Reviewer", "看评分写归因裁定",
                          ["读实验卡、评分、门禁结果和日志", "按预期对实际写归因：一致 / 实践问题 / 理论问题 / 未归因，给出证据",
                           "实际落在预期区间外时写经验条目", "是否采纳：只能否决机器判定通过的试次，不能放宽",
@@ -496,18 +525,23 @@ def choose(ctx):
                           "经验条目字段：kind（pitfall / practice / corrected / checkpoint）、statement、evidence；trigger 和 scope 可省略"],
                          verdict_context(ctx, t))
     if phase == "setup":
+        if reg.one("SELECT 1 FROM trials WHERE kind='baseline' AND status='leased'"):
+            return halt("waiting", action="基线在上机，等运行记录交回")  # 立项阶段没有别的活，更不能再建一个基线
         return _choose_setup(ctx)
-    t = reg.one("SELECT * FROM trials WHERE status='planned' ORDER BY rowid LIMIT 1")
-    if t and not jload(t["review"]):
-        return make_task(ctx, "review_card", t["trial_id"], "Reviewer", "审实验卡",
-                         ["读实验卡和候选", "核对四项理论分析、预期的区间和推导、白名单、验收标准",
-                          "通过或打回，写意见。通过也要写依据"],
-                         {"card": "trials/%s/card.yaml" % t["trial_id"]},
-                         {"path": "trials/%s/review.yaml" % t["trial_id"], "format": "yaml"},
-                         ["预期必须在上机前定死，验收标准必须能用数据判定", "实验卡冻结后不能再改；要改就打回重写",
-                          "三次打回，候选作废"],
-                         {"card_sha256": t["card_sha256"], "metrics": list(ctx.contract["metrics"])})
-    if t:
+    for t in reg.all("SELECT * FROM trials WHERE status='planned' ORDER BY rowid"):
+        if not (jload(t["review"]) or {}).get("approved"):
+            if _task_out(ctx, "review_card", t["trial_id"]):
+                continue
+            return make_task(ctx, "review_card", t["trial_id"], "Reviewer", "审实验卡",
+                             ["读实验卡和候选", "核对四项理论分析、预期的区间和推导、白名单、验收标准",
+                              "通过或打回，写意见。通过也要写依据"],
+                             {"card": "trials/%s/card.yaml" % t["trial_id"]},
+                             {"path": "trials/%s/review.yaml" % t["trial_id"], "format": "yaml"},
+                             ["预期必须在上机前定死，验收标准必须能用数据判定", "实验卡冻结后不能再改；要改就打回重写",
+                              "三次打回，候选作废"],
+                             {"card_sha256": t["card_sha256"], "metrics": list(ctx.contract["metrics"])})
+        if _task_out(ctx, "implement", t["trial_id"]):
+            continue
         return make_task(ctx, "implement", t["trial_id"], "Implementer", "本地开发与上机前准备",
                          ["在本地分支开发，只改白名单里的文件", "改了代码要编译通过", "记提交号，未提交的改动存补丁",
                           "记权重和插件的 sha256，上机后核对用"],
@@ -530,7 +564,8 @@ def _choose_setup(ctx):
     reg, c = ctx.reg, ctx.contract
     if reg.meta_get("survey") is None:
         return make_task(ctx, "survey", None, "Executor", "只读摸底测试机环境",
-                         ["查卡数、空闲卡、显存占用、容器镜像、版本（Python、torch、CANN、框架提交号）、占用进程、NUMA 亲和、可拆槽数",
+                         ["查卡数、空闲卡、显存占用、容器镜像、版本（Python、torch、CANN、框架提交号）、占用进程、NUMA 亲和、"
+                          "CPU 核数和每个 NUMA 节点的核、可拆槽数",
                           "不安装、不改文件、不停进程", "结果写成 JSON"],
                          {}, {"path": "env.json", "format": "json"},
                          ["字段：cards_total、cards_free、memory_used_gb、container、versions、occupied、numa、slots_available"],
@@ -582,13 +617,10 @@ def _choose_inner(ctx):
     if s:
         _stop_inner(ctx, s)
         return None
-    strat = c.get("strategy") or {}
-    max_active = int(strat.get("max_active_trials", 2))
-    # 已写卡的在途试次（不含还没写卡的 queued）：不超过并发上限的两倍就继续给排队的试次写卡，让调度器有得挑
-    active = reg.one("SELECT COUNT(*) AS n FROM trials WHERE status IN ('planned','prepared','deferred',"
-                    "'leased','running','scored','invalid')")["n"]
-    qt = reg.one("SELECT * FROM trials WHERE status='queued' AND kind='normal' ORDER BY rowid LIMIT 1")
-    if qt and active < max_active * 2:
+    # 排队的试次各发一个写卡任务。写卡不占卡，不用排队等
+    for qt in reg.all("SELECT * FROM trials WHERE status='queued' AND kind='normal' ORDER BY rowid"):
+        if _task_out(ctx, "plan_card", qt["trial_id"]):
+            continue
         cand = reg.one("SELECT * FROM candidates WHERE candidate_id=?", qt["candidate_id"])
         review = jload(qt["review"])
         return make_task(ctx, "plan_card", qt["trial_id"], "Implementer", "写实验卡",
@@ -601,22 +633,41 @@ def _choose_inner(ctx):
                           "改动白名单不能超出契约的优化边界", "上一次审卡被打回时要按意见改，三次打回候选作废"],
                          dict(card_doc(c), compare_to=common.champion_row(ctx)["baseline_trial"],
                               resources={"cards": c["workload"]["cards"]}, numerics_changed=bool(cand["numerics_changed"])))
-    pool = reg.one("SELECT COUNT(*) AS n FROM trials WHERE status IN ('queued','planned','prepared','deferred')")["n"]
-    if pool < max_active and reg.meta_get("empty_rounds", 0) < c["stop"]["empty_rounds"]:
+    # 提候选：在途试次没到上限就提。每个生成器的提案任务各发各的，一个生成器同时最多一个提案任务在途
+    cap = max_active(ctx)
+    inflight = _inflight(ctx)
+    # 连续空提案到了上限：不再提，等在途试次跑完按无候选收口（期间有候选准入的话，计数已经清零）
+    spent = reg.meta_get("empty_rounds", 0) >= c["stop"]["empty_rounds"]
+    proposing = []
+    if inflight < cap and not spent:
         gens = (c.get("strategy") or {}).get("generators") or ["default"]
         idx = reg.meta_get("generator_index", 0)
-        reg.meta_set("generator_index", (idx + 1) % len(gens))
-        tid = reg.next_id("k")
-        return make_task(ctx, "propose", gens[idx], "Proposer（%s）" % gens[idx], "读基线、经验和已证伪集，产出候选",
-                         ["每个候选写：generator、title、mechanism_key、params_key、assumption_keys、expected、confidence、"
-                          "cost_tier、changes、numerics_changed、budget_npu_minutes", "主指标的预期要写区间、上界和推导依据",
-                          "对照已证伪集，没有新证据不重提", "只提契约边界内的改动"],
-                         {}, {"path": "tasks/out/propose-%s.yaml" % tid, "format": "yaml"},
-                         ["候选文件是非空列表", "mechanism_key 与 params_key 合起来是去重键",
-                          "budget_npu_minutes 不能超过剩余预算"],
-                         propose_context(ctx, gens[idx]), task_id=tid)
+        for i in range(len(gens)):  # 轮转的起点不变：先轮到的生成器先提，它的提案任务在途就轮到下一个
+            j = (idx + i) % len(gens)
+            if _task_out(ctx, "propose", gens[j]):
+                proposing.append(gens[j])
+                continue
+            reg.meta_set("generator_index", (j + 1) % len(gens))
+            tid = reg.next_id("k")
+            return make_task(ctx, "propose", gens[j], "Proposer（%s）" % gens[j], "读基线、经验和已证伪集，产出候选",
+                             ["每个候选写：generator、title、mechanism_key、params_key、assumption_keys、expected、confidence、"
+                              "cost_tier、changes、numerics_changed、budget_npu_minutes", "主指标的预期要写区间、上界和推导依据",
+                              "对照已证伪集，没有新证据不重提", "只提契约边界内的改动"],
+                             {}, {"path": "tasks/out/propose-%s.yaml" % tid, "format": "yaml"},
+                             ["候选文件是列表；提不出新的合格候选就交空列表，不硬凑",
+                              "mechanism_key 与 params_key 合起来是去重键", "budget_npu_minutes 不能超过剩余预算"],
+                             propose_context(ctx, gens[j]), task_id=tid)
     pend = reg.all("SELECT * FROM trials WHERE status IN ('prepared','deferred')")
-    why = ("等卡槽：所有槽都被占着" if scheduler.active_leases(reg) else "已就绪的试次在等卡、机时或审计")
+    if pend and len(scheduler.active_leases(reg)) >= len(c["slots"]):
+        why = "等卡槽：所有槽都被占着"
+    elif pend:
+        why = "等机时或可用的卡槽：有试次就绪，但剩余机时不够它申请的上限，或同容器里有槽在采 host prof"
+    elif proposing:
+        why = "等提案：%s 的提案任务在途" % "、".join(proposing)
+    elif spent:
+        why = "连续 %d 次提案没有新候选，不再提了；等在途试次跑完就收口" % c["stop"]["empty_rounds"]
+    else:
+        why = "在途试次到了上限（%d），等有试次归档再提新候选" % cap
     return halt("waiting", action="暂无可派任务：" + why + "。稍后重跑 next", pending=[r["trial_id"] for r in pend])
 
 
@@ -650,6 +701,7 @@ def _choose_closing(ctx):
         ref = "final-%d" % fin["id"]
         lease = reg.one("SELECT * FROM leases WHERE trial_id=? AND status='active'", ref)
         if lease is None:
+            # 有空槽就上，不等别的试次；没有空槽就等卡
             lease, why = scheduler.try_lease(ctx, {"trial_id": ref},
                                              dict({"cards": ctx.contract["workload"]["cards"], "npu_minutes": 60},
                                                    **(plan.get("resources") or {})))
@@ -732,24 +784,49 @@ def _audit_gate(ctx, spec) -> dict:
 
 
 def issue(ctx) -> dict:
+    """连着做内部动作和派发，直到没有新的活可派。有新活就给它；没有就把在途任务里最早的一个交回，
+    标上 reissued: true，并带上 idle：为什么暂时没活可派。"""
     reg = ctx.reg
     if reg.meta_get("phase") == "inner":
         s = stop_reason(ctx)
         if s:  # 停止条件在已经发出任务时也要立刻生效，不能等手里的任务做完
             _stop_inner(ctx, s)
-    pend = reg.one("SELECT kind, spec, attempts FROM tasks WHERE status='issued' ORDER BY rowid LIMIT 1")
-    if pend:
-        spec = jload(pend["spec"])
-        spec["attempts"], spec["status"] = pend["attempts"], summary(ctx)
-        return _audit_gate(ctx, spec) or spec
+    idle = None
     for _ in range(100):
         if engine_step(ctx):
             continue
+        out = _issued(ctx)
         r = choose(ctx)
         if r is None:
             continue
-        return dict(r, status=summary(ctx)) if r.get("kind") == "stop" else (_audit_gate(ctx, r) or dict(r, status=summary(ctx)))
-    return dict(halt("stuck", action="连续一百次内部动作后仍在变，检查事件日志"), status=summary(ctx))
+        if r.get("kind") != "stop":
+            if any(x["task_id"] == r["task_id"] for x in out):
+                break  # 交回的是已经在途的任务：没有新活了
+            return _audit_gate(ctx, r) or dict(r, status=summary(ctx))
+        if r.get("reason") != "waiting" or not out:
+            return dict(r, status=summary(ctx))
+        idle = r  # 没有可派的活，手里还有没交回的任务
+        break
+    else:
+        return dict(halt("stuck", action="连续一百次内部动作后仍在变，检查事件日志"), status=summary(ctx))
+    out = _issued(ctx)
+    if not out:
+        return dict(idle or halt("waiting", action="暂无可派任务，稍后重跑 next"), status=summary(ctx))
+    return _hand_back(ctx, out[0], idle)
+
+
+def _issued(ctx) -> list:
+    """在途的任务，按发出的先后。"""
+    return ctx.reg.all("SELECT task_id, kind, ref, spec, attempts FROM tasks WHERE status='issued' ORDER BY rowid")
+
+
+def _hand_back(ctx, row, idle=None) -> dict:
+    """把在途的任务原样交回，标上 reissued：它不是新活，不要重复派发。重跑 next 不会攒出一串同样的任务。"""
+    spec = jload(row["spec"])
+    spec["attempts"], spec["status"], spec["reissued"] = row["attempts"], summary(ctx), True
+    if idle:
+        spec["idle"] = {"action": idle.get("action"), "pending": idle.get("pending", [])}
+    return _audit_gate(ctx, spec) or spec
 
 
 def submit(ctx, task_id) -> dict:

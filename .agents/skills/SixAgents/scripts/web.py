@@ -144,9 +144,10 @@ def strip_prefix(title, *prefixes):
 
 
 def labeled_line(text, label):
-    """取以“label：”开头的那一行，返回冒号后面的内容。"""
-    m = re.search(r"^\s*(?:[-*+]\s*)?" + re.escape(label) + r"\s*[：:]\s*(.+)$", text or "", re.M)
-    return m.group(1).strip() if m else ""
+    """取以“label：”开头的那一行，返回冒号后面的内容。值是空的返回空串，不跨行去取下一行。"""
+    m = re.search(r"^[ \t]*(?:[-*+][ \t]*)?" + re.escape(label) + r"[ \t]*[：:][ \t]*(.+)$", text or "", re.M)
+    v = m.group(1).strip() if m else ""
+    return "" if "<" in v else v  # 尖括号占位符（如“<谁裁定>”）等于没填
 
 
 SCAFFOLD_MARKERS = ("由 SE 填写", "<一句话标题>", "<一句话目标>", "<一句话，能被数据回答>",
@@ -154,23 +155,43 @@ SCAFFOLD_MARKERS = ("由 SE 填写", "<一句话标题>", "<一句话目标>", "
 
 
 def strip_comments(text):
-    """去掉单行 HTML 注释。模板的填写说明都写在注释里，判断是否未填时不算正文。"""
-    return "\n".join(l for l in (text or "").splitlines() if not l.strip().startswith("<!--"))
+    """去掉 HTML 注释所在的行，注释可以跨行。模板的填写说明都写在注释里，渲染和判断是否未填时都不算正文。"""
+    out, in_comment = [], False
+    for l in (text or "").splitlines():
+        if in_comment:
+            if "-->" in l:
+                in_comment = False
+            continue
+        if l.strip().startswith("<!--"):
+            in_comment = "-->" not in l
+            continue
+        out.append(l)
+    return "\n".join(out)
+
+
+def is_hint(text):
+    """正文里有没有模板留下的提示句（标记词）。逐行过滤正文只用这一个：尖括号规则会误伤 <br>、a < b and c > d 这类正文行。"""
+    return any(m in (text or "") for m in SCAFFOLD_MARKERS)
+
+
+def has_placeholder(text):
+    """正文里有没有残留的尖括号占位符，如“<改哪里，做什么>”“<做了什么实验，提升了多少>”。只认含中文的内容：
+    <br>、a < b and c > d、Markdown 自动链接都是正常正文。"""
+    return any(re.search(r"[\u4e00-\u9fff]", m.group(1))
+               for m in re.finditer(r"<([^<>\n]{1,60})>", strip_comments(text or "")))
+
+
+def placeholder_only(s):
+    """这一行或这个单元格是不是只有一个占位符（如“<结论>”），没有别的内容。"""
+    return bool(re.fullmatch(r"[^<>\n]*<[^<>\n]+>[\s。.，,；;]*", (s or "").strip()))
 
 
 def is_scaffold(text, title=""):
-    """文档是否还是未填的模板脚手架：标题是尖括号占位，或正文留着模板提示句或尖括号占位符。注释里的说明不算。"""
+    """文档是否还是未填的模板脚手架：标题是尖括号占位，或正文留着模板提示句或尖括号占位符。注释里的说明不算。
+    只用来判断整份文档。过滤正文行用 is_hint。"""
     if title and ("<" in title or "一句话标题" in title):
         return True
-    t = strip_comments(text)
-    if any(m in t for m in SCAFFOLD_MARKERS):
-        return True
-    # 正文里残留的尖括号占位（如“<改哪里，做什么>”“<做了什么实验，提升了多少>”）。交付前必须替换。
-    for m in re.finditer(r"<([^<>\n]{1,60})>", t):
-        inner = m.group(1)
-        if re.search(r"[\u4e00-\u9fff]", inner) or re.fullmatch(r"[A-Za-z_ /,.，、:：0-9%-]+", inner):
-            return True
-    return False
+    return is_hint(strip_comments(text)) or has_placeholder(text)
 
 
 def clean_title(title, fallback):
@@ -189,7 +210,7 @@ def se_verdict(text):
     m = re.search(r"^#{2,6}[ \t]+.*SE 结论[ \t]*$", text or "", re.M)
     if not m:
         return "", ""
-    rest = text[m.end():]
+    rest = strip_comments(text[m.end():])
     n = re.search(r"^#{2,6}[ \t]+", rest, re.M)
     sec = rest[:n.start()] if n else rest
     verdicts, notes, lines, i = [], [], sec.splitlines(), 0
@@ -199,12 +220,12 @@ def se_verdict(text):
             j = i + 2
             while j < len(lines) and lines[j].strip().startswith("|"):
                 r = split_row(lines[j])
-                if r and r[0] and r[0] not in ("—", "-") and not is_scaffold(r[0]):
+                if r and r[0] and r[0] not in ("—", "-") and not is_hint(r[0]) and not placeholder_only(r[0]):
                     verdicts.append(r[0])
                 j += 1
             i = j
             continue
-        if s and not s.startswith("<!--") and not is_scaffold(s):
+        if s and not is_hint(s) and not placeholder_only(s):
             notes.append(s)
         i += 1
     return "；".join(verdicts), " ".join(notes).strip()
@@ -276,10 +297,11 @@ def inline(text, link_fn=None):
 def render_md(text, link_fn=None):
     """把 Markdown 转成 HTML 片段。支持标题、段落、列表、表格、代码块、引用、分隔线。
 
-    正文里的模板占位句（“由 SE 填写……”“YYYY-MM-DD”等）不渲染。表格行和注释原样保留。
+    HTML 注释（模板的填写说明，可以跨行）不渲染。模板留下的提示句（“由 SE 填写……”“YYYY-MM-DD”等）不渲染。
+    别的正文行原样渲染：含 <br>、比较符号、自动链接的行都是正常内容，不能丢。
     """
-    lines = [l for l in text.splitlines()
-             if l.strip().startswith(("|", "<!--")) or not is_scaffold(l)]
+    lines = [l for l in strip_comments(text).splitlines()
+             if l.strip().startswith("|") or not is_hint(l)]
     n = len(lines)
     out, para, quote, code = [], [], [], []
     stack = []          # 列表栈：(缩进, 标签)
@@ -525,11 +547,40 @@ ART_TEXT_EXT = {".md", ".txt", ".sh", ".py", ".json", ".yaml", ".yml", ".ini", "
                 ".csv", ".patch", ".diff", ".log", ".toml"}
 ART_MAX_BYTES = 96 * 1024  # 单个文本文件内嵌预览的上限，超过只列文件名
 
+# 内嵌预览前遮蔽的凭据样式。只是兜底：凭据本来就不该写进实验目录的任何文件。
+SECRET_MASK = "【已脱敏】"
+SECRET_KV = re.compile(r"(?i)\b([A-Za-z0-9_]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|"
+                       r"secret[_-]?key)[A-Za-z0-9_]*[ \t]*[=:][ \t]*)([\"']?)([^\s\"',;]+)")
+SECRET_AKSK = re.compile(r"(?i)(?<![A-Za-z0-9_])(ak|sk)([ \t]*=[ \t]*)([^\s\"',;]+)")
+SECRET_AUTH = re.compile(r"(?i)\b(authorization[ \t]*[=:][ \t]*)(?:bearer|basic)?[ \t]*[^\s\"',;]+")
+SECRET_URL = re.compile(r"\b(https?://)[^/\s:@]+:[^/\s@]+@")
+SECRET_FLAG = re.compile(r"(?i)(--(?:password|passwd|token|api[_-]?key|secret|access[_-]?key)[ \t]+)([^\s\-][^\s\"',;]*)")
+SECRET_TOKEN = re.compile(r"\b(?:sk|ghp|github_pat|glpat|xox[abp])[-_][A-Za-z0-9_-]{12,}")
+SECRET_PEM = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
 
-def artifact_html(exp_dir):
+
+def looks_secret(v):
+    """值像凭据才遮蔽：长度不小于 8，含数字，而且不是纯数字。
+    不含数字的值多是变量引用、表达式或路径（${API_KEY}、args.api_key、/path/to/tokenizer），不遮。"""
+    return len(v) >= 8 and re.search(r"\d", v) is not None and not re.fullmatch(r"[\d.\-+_]+", v)
+
+
+def mask_secrets(text):
+    """把文本里常见的口令、令牌、私钥换成遮蔽标记。"""
+    t = SECRET_AUTH.sub(lambda m: m.group(1) + SECRET_MASK, text)
+    t = SECRET_KV.sub(lambda m: m.group(1) + (SECRET_MASK if looks_secret(m.group(3)) else m.group(2) + m.group(3)), t)
+    t = SECRET_AKSK.sub(lambda m: m.group(1) + m.group(2) + (SECRET_MASK if looks_secret(m.group(3)) else m.group(3)), t)
+    t = SECRET_FLAG.sub(lambda m: m.group(1) + (SECRET_MASK if looks_secret(m.group(2)) else m.group(2)), t)
+    t = SECRET_URL.sub(lambda m: m.group(1) + SECRET_MASK + "@", t)
+    t = SECRET_TOKEN.sub(SECRET_MASK, t)
+    return SECRET_PEM.sub(SECRET_MASK, t)
+
+
+def artifact_html(exp_dir, project=None, warnings=None):
     """把实验目录里的文件整理成一页产物清单：脚本、环境快照、prof、原始数据、日志。
 
-    文本文件直接内嵌预览（大的只列清单），二进制和大文件只列路径与大小。
+    文本文件直接内嵌预览（大的只列清单），内嵌前遮蔽常见的凭据；二进制和大文件只列路径与大小。
+    目录按相对项目目录的路径显示，换机器重新生成页面不变。
     """
     files = []
     for p in sorted(exp_dir.rglob("*")):
@@ -539,6 +590,11 @@ def artifact_html(exp_dir):
         if rel in ("EXP.md", "RESULT.md") or p.name in (".gitkeep", ".DS_Store"):
             continue  # 这两个已经在实验页上渲染；占位文件不列
         files.append((rel, p, p.stat().st_size))
+    shown = ""
+    try:
+        shown = exp_dir.relative_to(project).as_posix() if project else exp_dir.as_posix()
+    except ValueError:
+        shown = exp_dir.as_posix()
     groups = [
         ("cmd", "启动命令与脚本", lambda r: r.startswith("cmd/")),
         ("prof", "Prof 数据与解析", lambda r: r.startswith(("prof/", "hostprof/"))),
@@ -547,9 +603,9 @@ def artifact_html(exp_dir):
         ("log", "日志", lambda r: r.startswith("log/")),
         ("other", "其他文件", lambda r: True),
     ]
-    o = ['<p class="muted">目录：<code>%s</code>。文本文件直接在本页展开；大文件和二进制只列清单。</p>'
-         % esc(str(exp_dir))]
-    used = set()
+    o = ['<p class="muted">目录：<code>%s</code>。文本文件直接在本页展开，常见的口令和令牌在展开前已遮蔽；'
+         '大文件和二进制只列清单。</p>' % esc(shown)]
+    used, hit = set(), []
     for gid, title, pick in groups:
         items = [(r, p, s) for r, p, s in files if r not in used and pick(r)]
         if not items:
@@ -565,10 +621,17 @@ def artifact_html(exp_dir):
             o.append('<details class="art-file" id="%s"><summary><code>%s</code> <span class="muted">%s</span>%s</summary>'
                      % (anchor, esc(rel), human_size(size), "" if preview else ' <span class="muted">· 太大或二进制，未内嵌</span>'))
             if preview:
-                o.append("<pre>%s</pre>" % esc(read(p)))
+                raw = read(p)
+                masked = mask_secrets(raw)
+                if masked != raw:
+                    hit.append(rel)
+                    o.append('<p class="muted">这个文件里有疑似凭据的内容，网页里已遮蔽。凭据不该留在实验目录里，请删掉源文件里的那段。</p>')
+                o.append("<pre>%s</pre>" % esc(masked))
             o.append("</details>")
     if not files:
         o.append('<p class="muted">这个实验目录里还没有产物文件。</p>')
+    if hit and warnings is not None:
+        warnings.append("%s 里有疑似凭据，网页里已遮蔽：%s。请删掉源文件里的那段。" % (shown, "、".join(hit)))
     return "".join(o)
 
 
@@ -589,11 +652,12 @@ def is_final_dir(name):
 
 
 def base_version(name):
-    """基线目录的版本号：exp-base 是 1，同一轮重测的 exp-base-v2 和新一轮的 exp-base-r2 都是 2。不是基线目录返回 None。"""
-    m = re.match(r"exp-base(?:[-_](?:r|v)?(\d+))?$", name)
-    if not m:
-        return None
-    return int(m.group(1)) if m.group(1) else 1
+    """基线目录的版本号：exp-base 是 1；同一轮重测 exp-base-v2、新一轮 exp-base-r2 都是 2；
+    第 2 轮里同一轮内再重测 exp-base-r2-v3 是 3。不是基线目录返回 None。"""
+    m = re.match(r"exp-base(?:[-_](?:r(\d+))?)?(?:[-_]v(\d+))?$", name)
+    if not m or not (m.group(1) or m.group(2)):
+        return 1 if re.match(r"exp-base$", name) else None
+    return int(m.group(2) or m.group(1))
 
 
 def verdict_text(e):
@@ -611,17 +675,23 @@ def verdict_pending(e):
     return (not s) or s.startswith(("未验证", "待填"))
 
 
+def report_filled(e):
+    """报告已填：有报告，而且不是模板，或者判定已经写了“有效”。
+    判定有效说明结果已经出来，正文里即使还留着个别占位符，也按已填报，不显示成“上机中、没有结果”。"""
+    return bool(e["res"]) and (not e["scaffold"] or verdict_valid(e))
+
+
 def run_state(e):
     """普通实验执行到哪一步。返回 (标签, 说明)。基线和最终实验另有判定，不走这里。
 
-    报告还是模板时，绝不把空模板当结果：明确说没上机、没结果。本轮关闭、延期这类没做成的，先看卡和报告里写的状态。
+    本轮关闭、延期这类没做成的，先看卡和报告里写的状态。报告还是模板时，绝不把空模板当结果：明确说没上机、没结果。
     """
     ab = e.get("abort") or {}
     if ab:
         return ab["state"], ab.get("reason") or "原因见实验页"
     if not e["res"]:
         return "未开始", "只有实验卡，还没上机"
-    if e["scaffold"]:
+    if not report_filled(e):
         if e["minutes"]:
             return "上机中", "已占卡 %s 分钟，报告还没填" % fmt(e["minutes"])
         if str(e["card_header"].get("审核", e["header"].get("审核", ""))).strip().startswith("通过"):
@@ -634,34 +704,60 @@ CLOSED_STATES = ("本轮关闭", "永久关闭", "延期", "中止")
 
 
 def abort_info(e):
-    """没做或中途停下的原因。状态写在卡或报告的头部，原因和重开条件写成一行一个字段。
+    """没做或中途停下的原因。
+
+    状态写在卡或报告头部的“状态”里，两个都认；报告“判定”里直接写状态也算。
+    原因、重开条件、证据写成一行一个字段，报告第 9 节和卡第 6 节都认。值为空的行跳过，不拿下一行顶替。
 
     返回 {} 或 {state, reason, reopen, evidence}。状态取值：本轮关闭、延期、永久关闭、中止。
     """
-    card_state = str(e.get("card_header", {}).get("状态", "")).strip()
-    res_verdict = verdict_text(e)
-    state = next((s for s in CLOSED_STATES if card_state.startswith(s) or res_verdict.startswith(s)), "")
+    states = [str((e.get("card_header") or {}).get("状态", "")).strip(),
+              str(e["header"].get("状态", "")).strip(), verdict_text(e)]
+    state = next((s for s in CLOSED_STATES if any(x.startswith(s) for x in states)), "")
     if not state:
         return {}
     texts = [t for t in (e["res"], e["exp"]) if t]
-    reason = reopen = evidence = ""
-    for t in texts:
-        reason = reason or labeled_line(t, "未执行原因") or labeled_line(t, "没做原因") or labeled_line(t, "中止原因")
-        reopen = reopen or labeled_line(t, "重开条件")
-        evidence = evidence or labeled_line(t, "证据")
-        if reason and reopen:
-            break
-    if not reason:
+
+    def first(*labels):
         for t in texts:
-            sec = section(t, "未执行或中止") or section(t, "中止原因")
+            for lab in labels:
+                v = labeled_line(t, lab)
+                if v:
+                    return v
+        return ""
+
+    reason = first("未执行原因", "没做原因", "中止原因")
+    reopen = first("重开条件")
+    evidence = first("证据路径", "证据")
+    if not reason:  # 没按字段写，就取“未执行或中止”那一节的第一句正文
+        for t in texts:
+            sec = strip_comments(section(t, "未执行或中止") or section(t, "中止原因"))
             for l in sec.splitlines():
                 s = re.sub(r"^[-*+]\s*", "", l).strip()
-                if s and not s.startswith(("#", "|", "<!--")):
-                    reason = s
-                    break
+                if not s or s.startswith(("#", "|")):
+                    continue
+                if re.fullmatch(r"[^：:]{1,12}[：:]", s):  # 只有标签、没有值的行
+                    continue
+                if "<" in s and has_placeholder(s):  # 模板里的占位提示
+                    continue
+                reason = s
+                break
             if reason:
                 break
     return {"state": state, "reason": reason, "reopen": reopen, "evidence": evidence}
+
+
+def exp_by_key(exps, key):
+    """按计划表里的编号找实验目录。exp1 只匹配 exp1_…，不会匹配 exp10_…、exp12_…。
+    exp-base、exp-final 没有编号，按目录名开头匹配。"""
+    m = re.fullmatch(r"exp(\d+)", key)
+    if m:
+        for x in exps:
+            mx = re.match(r"exp(\d+)", x["name"])
+            if mx and int(mx.group(1)) == int(m.group(1)):
+                return x
+        return None
+    return next((x for x in exps if x["name"].lower().startswith(key)), None)
 
 
 def exp_key(d):
@@ -773,7 +869,9 @@ def load_exps(project, warnings):
         if is_scaffold(e["aim"]):  # 模板里的占位提示不算目的
             e["aim"] = ""
         e["verdict"], e["opinion"] = se_verdict(e["res"]) if e["res"] else ("", "")
-        e["scaffold"] = is_scaffold(e["res"], title) if e["res"] else False
+        # 报告是不是模板只看报告自己：卡的标题没填，不能把已经填好的报告也当成没结果
+        res_title = strip_prefix(h1(e["res"] or ""), "最终实验报告：", "实验报告：")
+        e["scaffold"] = is_scaffold(e["res"], res_title) if e["res"] else False
         e["abort"] = abort_info(e) if not e["is_baseline"] and not e["is_final"] else {}
         def header_json(key):
             raw = (e["header"].get(key) or "").strip()
@@ -796,11 +894,12 @@ def load_exps(project, warnings):
         e["extras"] = [(p, read(p)) for p in sorted(d.glob("*.md")) if p.name not in ("EXP.md", "RESULT.md")]
         exps.append(e)
     # 当前基线只有一个：版本最大、报告判定为“有效”的基线目录。新基线一过门禁，界面就换成它，不依赖谁记得改项目卡。
+    # exp-base-r2 和 exp-base-v2 算同一个版本号（rN、vN 共用一个序列），并列时取轮次新的，再取日期新的。
     # 没有任何有效基线时（刚开工，或全被作废），退回项目卡“本轮对照”所指的基线目录，再退回 exp-base。
     # 其余基线目录不算实验：不画柱子、不进实验详情，只在阶段 1 和导航里带“历史基线”或“重测中”字样出现。
     base_cands = [e for e in exps if e["is_baseline"]]
     valid = [e for e in base_cands if verdict_valid(e)]
-    active = max(valid, key=lambda e: e["base_version"]) if valid else None
+    active = max(valid, key=lambda e: (e["base_version"], e["round"], str(e["header"].get("日期", "")), e["name"])) if valid else None
     if active is None:
         active = (next((e for e in base_cands if e["name"] == canonical), None)
                   or next((e for e in base_cands if e["name"] == "exp-base"), None)
@@ -898,7 +997,7 @@ def derive_stages(project, docs, exps):
     redo = [e for e in bl if not e["is_base"] and not e["voided"] and verdict_pending(e)]
     derived = {
         0: state("需求确认单"),
-        1: ("完成" if cur is not None and cur["res"] and not cur.get("scaffold") and not verdict_pending(cur) and not redo
+        1: ("完成" if cur is not None and report_filled(cur) and not verdict_pending(cur) and not redo
             else "进行中" if bl else "未开始"),
         2: state("SE点评与实验计划") if state("SE点评与实验计划") != "未开始"
              else "进行中" if any(d["type"] in analysis_types for d in docs) else "未开始",
@@ -952,21 +1051,21 @@ def load_plan(docs, exps):
             if key in seen:
                 continue
             seen.add(key)
-            e = next((x for x in exps if x["name"].lower().startswith(key)), None)
+            e = exp_by_key(exps, key)
             sub = ""
-            if e and e["res"] and not e.get("scaffold"):
+            ab = e.get("abort") if e else None
+            if ab:  # 没做成的实验先按关闭态显示，报告填得再完整也不算“进行中”
+                sub = ab["state"]
+                verdict = "未验证"
+                state = "本轮关闭"
+            elif e and report_filled(e):
                 verdict = e["header"].get("判定") or "未验证"
                 state = "进行中" if verdict_pending(e) else "完成"  # 判定出了就算做完，后面带说明的也算
             elif e:
                 label, _ = run_state(e)
                 sub = label
                 verdict = "未出结果"
-                if label in CLOSED_STATES:
-                    state = "本轮关闭"
-                elif label in ("卡待审", "待上机", "上机中"):
-                    state = "进行中"
-                else:
-                    state = "未开始"
+                state = "进行中" if label in ("卡待审", "待上机", "上机中") else "未开始"
             else:
                 verdict, state = "未开始", "未开始"
             est_raw = col(r, "预计机时")
@@ -1307,7 +1406,7 @@ def main():
     def final_progress():
         if not final:
             return "未开始", "未开始"
-        measured = bool(final["res"]) and not final.get("scaffold") and (
+        measured = report_filled(final) and (
             verdict_valid(final) or verdict_text(final).startswith("通过"))
         if measured and acc_done:
             return "完成", "验收" + acc_verdict
@@ -1549,36 +1648,28 @@ def main():
             if e["exp"]:
                 body += md_pane("实验卡", e["dir"] / "EXP.md", e["exp"], e["page"])
         else:
+            ab = (e.get("abort") or {}) if (not is_final and not is_baseline) else {}
+            unfilled = e["res"] is not None and not report_filled(e)  # 有报告但还是模板
             if is_final:
                 acc_txt = (" · 验收 %s" % badge(acc_verdict)) if acc_verdict else ""
                 acc_link = (" <a href='%s'>验收报告 →</a>" % rel(acc["page"], e["page"])) if acc else ""
                 head = ("<h1>%s</h1><div class='meta'>%s最终实验 · 卡：SE · 执行：测试%s · 状态 %s · 报告判定 %s · "
                         "机时 %s 分钟%s</div>%s") % (
                     esc(e["title"]), r_meta, base_meta, badge(h.get("状态")),
-                    badge("待填" if e["scaffold"] else h.get("判定")), fmt(e["minutes"]), acc_txt, acc_link)
+                    badge("待填" if unfilled else h.get("判定")), fmt(e["minutes"]), acc_txt, acc_link)
             else:
                 label, detail = run_state(e)
                 if label == "已出结果":
                     head = ("<h1>%s</h1><div class='meta'>%sFO：%s%s · 状态 %s · SE 审核 %s · 报告判定 %s · 偏差归因 %s · "
                             "机时 %s 分钟%s</div>") % (
                         esc(e["title"]), r_meta, esc(h.get("FO", "—")), base_meta, badge(h.get("状态")), badge(h.get("审核")),
-                        badge("待填" if e["scaffold"] else h.get("判定")), badge(h.get("偏差归因")), fmt(e["minutes"]), est_s)
+                        badge("待填" if unfilled else h.get("判定")), badge(h.get("偏差归因")), fmt(e["minutes"]), est_s)
                 else:
                     head = ("<h1>%s</h1><div class='meta'>%sFO：%s%s · %s · SE 审核 %s · 机时 %s 分钟%s</div>") % (
                         esc(e["title"]), r_meta, esc(h.get("FO", "—")), base_meta, badge(label),
                         badge(h.get("审核")), fmt(e["minutes"]), est_s)
-            if e["scaffold"]:
-                if is_final:
-                    detail = "SE 的最终方案卡已出，等卡槽由测试执行"
-                else:
-                    _, detail = run_state(e)
-                est_min = num(h.get("预计机时"))
-                head += ("<div class='stage-todo' style='margin:0 0 16px'><strong>实验还没执行，没有结果</strong>"
-                         "<p class='muted'>%s。已用机时 %s 分钟%s。上机测完后把结果填进 RESULT.md。</p></div>") % (
-                    esc(detail), fmt(e["minutes"]),
-                    ("，预计 %s 分钟" % fmt(est_min)) if est_min is not None else "")
-            if e.get("abort") and not is_final and not is_baseline:
-                ab = e["abort"]
+            if ab:
+                # 没做成的实验只说没做成的原因，不再提示“上机测完后填 RESULT.md”
                 lines = [("原因：%s" % ab["reason"]) if ab["reason"] else "原因：报告和卡里都没写，补上。"]
                 if ab.get("reopen"):
                     lines.append("重开条件：%s" % ab["reopen"])
@@ -1586,13 +1677,24 @@ def main():
                     lines.append("证据：%s" % ab["evidence"])
                 head += ("<div class='stage-todo' style='margin:0 0 16px'><strong>%s，没有结果</strong>"
                          "<p class='muted'>%s</p></div>") % (esc(ab["state"]), "<br>".join(esc(x) for x in lines))
+            elif unfilled:
+                if is_final:
+                    detail = "SE 的最终方案卡已出，等卡槽由测试执行"
+                else:
+                    _, detail = run_state(e)
+                est_min = num(h.get("预计机时"))
+                head += ("<div class='stage-todo' style='margin:0 0 16px'><strong>实验还没执行，没有结果</strong>"
+                         "<p class='muted'>%s。已用机时 %s 分钟%s。上机测完后把结果填进 RESULT.md。</p></div>") % (
+                    esc(detail.rstrip("。")), fmt(e["minutes"]),
+                    ("，预计 %s 分钟" % fmt(est_min)) if est_min is not None else "")
             left = md_pane("最终实验卡" if is_final else "实验卡", e["dir"] / "EXP.md", e["exp"], e["page"]) if e["exp"] else "<div class='md-pane muted'>没有 EXP.md</div>"
-            if e["scaffold"]:
+            if unfilled:
                 # 报告还是模板时不整篇铺出来，免得空表被当成结论
+                why = "实验没做成，原因见页头。" if ab else "上机测完后按模板填写。"
                 right = ('<section class="md-pane"><div class="md-pane-head"><span class="title">实验报告</span>'
                          '<div style="display:flex;align-items:center;gap:10px"><span class="src">%s</span></div></div>'
-                         '<p class="muted">报告还是模板，没有结果。上机测完后按模板填写。</p></section>'
-                         % esc((e["dir"] / "RESULT.md").resolve().relative_to(project).as_posix()))
+                         '<p class="muted">报告还是模板，没有结果。%s</p></section>'
+                         % (esc((e["dir"] / "RESULT.md").resolve().relative_to(project).as_posix()), why))
             else:
                 right = md_pane("最终实验报告" if is_final else "实验报告", e["dir"] / "RESULT.md", e["res"], e["page"]) if e["res"] else "<div class='md-pane muted'>没有 RESULT.md</div>"
             body = head + btns_html + '<div class="two">' + left + right + "</div>"
@@ -1603,7 +1705,7 @@ def main():
         (out / art_page).write_text(
             page(art_title, nav(art_page),
                  "<h1>%s</h1><p class='muted'>实验目录里的脚本、环境快照、prof 与原始数据。</p>%s"
-                 % (esc(art_title), artifact_html(e["dir"]))),
+                 % (esc(art_title), artifact_html(e["dir"], project, warnings))),
             encoding="utf-8")
 
     # ---- 共用渲染块：阶段条、柱状图、展开实验卡片 ----
@@ -1690,22 +1792,21 @@ def main():
             if p["key"] == "exp-final":  # 最终实验看的是验收结论
                 if not e:
                     res = "<span class='muted'>—</span>"
-                elif not e["res"] or e.get("scaffold"):
+                elif not report_filled(e):
                     res = "<span class='muted'>已建目录，报告未填</span>"
                 elif acc_done:
                     res = badge(acc_verdict)
                 else:
                     res = badge(e["header"].get("判定")) + " <span class='muted'>待验收签字</span>"
-            elif e and e["res"] and not e.get("scaffold"):
+            elif e and e.get("abort"):  # 没做成的先按关闭态显示，不看报告填没填
+                res = badge("未验证") + " <span class='muted'>%s，原因见实验页</span>" % esc(e["abort"]["state"])
+            elif e and report_filled(e):
                 res = badge(e["header"].get("判定"))
                 if e["verdict"]:
                     res += " " + esc(e["verdict"])
             elif e:
                 label, _ = run_state(e)
-                if label in CLOSED_STATES:
-                    res = badge("未验证") + " <span class='muted'>%s，原因见实验页</span>" % esc(label)
-                else:
-                    res = "<span class='muted'>无结果（%s）</span>" % esc(label)
+                res = "<span class='muted'>无结果（%s）</span>" % esc(label)
             else:
                 res = "<span class='muted'>—</span>"
             state_cell = badge(p["sub"]) if p.get("sub") else badge(p["state"])
@@ -1713,9 +1814,9 @@ def main():
                      % (prio_badge(p["prio"]), no, esc(aim), esc(gc), esc(p["fo"]), state_cell, res,
                         "%s / %s" % (esc(est_txt), used_txt)))
         t.append("</tbody></table></div>")
-        planned = {p["key"] for p in plan_rows}
+        planned = {id(p["exp"]) for p in plan_rows if p["exp"]}
         loose = [e for e in exps if not e["is_baseline"] and not e["is_final"] and not e.get("voided")
-                 and not any(e["name"].lower().startswith(k) for k in planned)]
+                 and id(e) not in planned]
         if loose:
             t.append("<p class='muted'>另有 %d 个不在计划里的实验目录，也已计入上表的实验详情：%s</p>"
                      % (len(loose), "、".join("<a href='%s'>%s</a>" % (rel(e["page"], active), esc(e["name"])) for e in loose)))
@@ -1783,7 +1884,7 @@ def main():
                     meta.append("<span>偏差归因 %s</span>" % badge(h.get("偏差归因")))
                 else:
                     meta.append("<span>%s</span>" % badge(label))  # 待上机 / 卡待审 / 上机中 / 未开始
-            if e["repro"] and not e.get("scaffold"):  # 空模板的 0/8 不算复现状态
+            if e["repro"] and report_filled(e):  # 空模板的 0/8 不算复现状态
                 done, total = e["repro"]
                 meta.append("<span>复现 <span class='badge %s'>%d/%d</span></span>"
                             % ("b-ok" if done == total else "b-warn", done, total))

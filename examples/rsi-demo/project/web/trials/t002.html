@@ -1,0 +1,132 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>t002 · 图模式改为分段捕获</title><style>
+:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;
+--acc:#e9a23b;--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;position:sticky;top:0;max-height:100vh;overflow:auto}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:10px;word-break:break-all}
+nav h2{font-size:11px;color:var(--dim);margin:16px 0 4px;letter-spacing:.08em;font-weight:600}
+nav a{display:block;color:var(--txt);text-decoration:none;padding:5px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a:hover{background:var(--line2)}
+nav a.here{background:var(--line);color:var(--acc)}
+nav .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--line);vertical-align:1px}
+nav .dot.done{background:var(--good)}
+nav .dot.doing{background:var(--acc)}
+nav .dot.pause{background:var(--bad)}
+nav .nav-note{color:var(--dim);font-size:11px;line-height:1.6;margin:10px 4px 0;border-top:1px solid var(--line);padding-top:8px}
+main{padding:24px 34px;min-width:0}
+a{color:var(--info)}
+h1{font-size:23px;margin:0 0 4px}
+h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2.plain{border:0;padding:0;margin:0 0 6px;font-size:15px;color:var(--acc)}
+h3{font-size:14px;margin:16px 0 6px;color:var(--dim)}
+p{margin:7px 0}
+ul,ol{margin:7px 0 10px;padding-left:22px}
+li{margin:3px 0}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#c9d6e3}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+.meta{color:var(--dim);font-size:13px;margin:2px 0 16px}
+.muted{color:var(--dim)}
+.small{font-size:12.5px}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);line-height:20px;white-space:nowrap;margin-right:5px}
+.b-ok{color:var(--good);border-color:var(--good)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-info{color:var(--info);border-color:var(--info)}
+.b-dim{color:var(--dim)}
+.b-acc{color:var(--acc);border-color:var(--acc)}
+.tbl{overflow-x:auto;margin:8px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 17px;margin:0 0 18px;min-width:0}
+.panel h2{margin-top:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.two>section{min-width:0}
+.callout{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 15px;margin:0 0 16px;color:var(--txt)}
+.callout.why{border-left-color:var(--info)}
+.callout.good{border-left-color:var(--good)}
+.callout.bad{border-left-color:var(--bad)}
+.callout .k{color:var(--dim);font-size:12px;letter-spacing:.04em;margin-bottom:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0 20px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
+.kpi .k{color:var(--dim);font-size:12px}
+.kpi .v{font-size:25px;font-weight:650;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--dim);font-size:12px;margin-top:3px}
+.hero{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:14px 0 20px}
+.hero-main{background:linear-gradient(145deg,#18232e,#141b23);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
+.hero-main .k{color:var(--dim);font-size:12px}
+.hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0}
+.hero-main .v small{font-size:15px;color:var(--dim);font-weight:400}
+.hero-side{display:grid;grid-template-rows:1fr 1fr;gap:10px}
+.hero-side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.hero-side .k{color:var(--dim);font-size:12px}
+.hero-side .v{font-size:19px;font-weight:600;margin-top:2px}
+.phases{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0 22px}
+.phase{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;text-decoration:none;color:var(--txt);min-width:0;transition:border-color .15s,transform .15s}
+.phase:hover{border-color:var(--acc);transform:translateY(-1px)}
+.phase .n{color:var(--dim);font-size:11px;display:block}
+.phase .t{font-weight:650;margin-top:1px;display:block}
+.phase .s{font-size:11.5px;color:var(--dim);margin-top:5px;display:block}
+.phase .c{font-size:11px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phase.done{border-color:var(--good)}
+.phase.doing{border-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
+.phase.pause{border-color:var(--bad)}
+.phase.here{background:#1a232d}
+.bar{height:8px;background:var(--line2);border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:7px 0}
+.bar>i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.bar>i.good{background:var(--good)}
+.bar>i.bad{background:var(--bad)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px}
+.fs{background:var(--line2);border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-size:12.5px;white-space:nowrap}
+.fs.now{background:rgba(233,162,59,.13);border-color:var(--acc);color:var(--acc)}
+.fs.done{color:var(--good);border-color:rgba(105,224,185,.45)}
+.ar{color:var(--dim);font-size:12px}
+.now{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.taskline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.taskline .kind{font-size:17px;font-weight:650;color:var(--acc)}
+.kv{display:grid;grid-template-columns:82px 1fr;gap:3px 12px;font-size:13.5px;margin:8px 0 0}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0;min-width:0;word-break:break-word}
+.role-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:10px 0 18px}
+.role{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px}
+.role .n{font-weight:650;color:var(--acc)}
+.role .d{font-size:12.5px;color:var(--dim);margin:3px 0 6px}
+.role ul{margin:4px 0 0;padding-left:18px;font-size:13px}
+.zone{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 15px}
+.zone .n{font-weight:650}
+.zone.write{border-top:3px solid var(--info)}
+.zone.protect{border-top:3px solid var(--acc)}
+.zone.seal{border-top:3px solid var(--bad)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 18px}
+.tag-row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0}
+.event td{font-size:12.5px}
+.event .t{color:var(--dim);white-space:nowrap}
+.exp-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:0 0 9px}
+.exp-card .id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.exp-card .st{font-size:13px;margin-top:4px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:8px 0}
+details>summary{cursor:pointer;padding:8px 12px;font-size:13px;color:var(--dim)}
+details>div{padding:2px 12px 10px}
+.foot{color:var(--dim);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:8px}
+.nav-toggle{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:13px/1.6 inherit;cursor:pointer;padding:3px 8px;margin:0 0 8px;border-radius:6px}
+.nav-toggle:hover{background:var(--line2);color:var(--txt)}
+.nav-toggle::before{content:"« 收起导航"}
+body.nav-hidden .layout{grid-template-columns:30px 1fr}
+body.nav-hidden nav{padding:8px 2px;overflow:hidden}
+body.nav-hidden nav>*:not(.nav-toggle){display:none}
+body.nav-hidden .nav-toggle{padding:3px 0;text-align:center}
+body.nav-hidden .nav-toggle::before{content:"»"}
+@media (max-width:1050px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:16px 12px}
+body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
+.two,.now,.hero{grid-template-columns:1fr}.phases{grid-template-columns:repeat(2,1fr)}
+.grid3{grid-template-columns:1fr}main{padding:18px}}
+</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><a class="" href="index.html">总览</a><h2>阶段</h2><a class="" href="stages/0.html"><span class="dot done"></span>0 立项</a><a class="" href="stages/1.html"><span class="dot done"></span>1 内环</a><a class="" href="stages/2.html"><span class="dot done"></span>2 收口</a><a class="" href="stages/3.html"><span class="dot done"></span>3 外环</a><a class="" href="stages/4.html"><span class="dot done"></span>4 完成</a><h2>说明</h2><a class="" href="about.html">系统怎么运转</a><a href="trials/index.html">全部试次</a><div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：C:\workspace\20261230\littlesix\examples\rsi-demo\project</div></nav><main><h1>图模式改为分段捕获 <code>t002</code></h1><div class="meta"><span class="badge b-ok">已归档</span><span class="badge b-ok">采纳</span><span class="badge b-dim">不改数值</span></div><p class="small muted">实验来源 vllm　·　对照 t001　·　创建 12-04 23:43</p><div class="panel"><h2 class="plain">为什么做这个实验</h2><div class="kv"><dt>做什么</dt><dd>图模式从只捕获 decode 改成 decode 加 prefill</dd><dt>为什么更快</dt><dd>算子下发被图吸收</dd><dt>要回答的问题</dt><dd>TTFT 降多少</dd><dt>假设</dt><dd>图前准备的主机下发会被图捕获吸收</dd></div></div><h2>预期：在看到数据之前定死</h2><div class="tbl"><table class=""><thead><tr><th>指标</th><th>预期区间</th><th>上界</th><th>基线</th><th>推导依据</th></tr></thead><tbody><tr><td>ttft_ms</td><td>305 ~ 315</td><td>301</td><td>334.9</td><td>图前准备 33 ms 占 9.9%，预期拿到六到九成</td></tr><tr><td>tpot_ms</td><td>10.8 ~ 12</td><td>—</td><td>—</td><td>基线波动范围</td></tr></tbody></table></div><div class="two"><section class="panel"><h2 class="plain">机制成立时应看到</h2>host prof 里图前准备小于 5 ms</section><section class="panel"><h2 class="plain">机制不成立时应看到</h2>那段不变，或 TTFT 上升</section></div><h2>预期对实际</h2><div class="tbl"><table class=""><thead><tr><th>条件</th><th>指标</th><th class="num">中位数</th><th class="num">波动范围</th><th class="num">对 champion（%）</th><th class="num">增益（原指标）</th><th class="num">校准比</th><th>预期</th><th>确认</th><th>非回归</th></tr></thead><tbody><tr><td>work_point</td><td>qps_per_card</td><td class="num">0.188</td><td class="num">0.188 ~ 0.188</td><td class="num">+0.0%</td><td class="num">0</td><td class="num">—</td><td>—</td><td><span class="badge b-dim">未确认</span></td><td>—</td></tr><tr><td>work_point</td><td>throughput_tok_s</td><td class="num">150.4</td><td class="num">150.4 ~ 150.4</td><td class="num">+0.0%</td><td class="num">0</td><td class="num">—</td><td>—</td><td><span class="badge b-dim">未确认</span></td><td>—</td></tr><tr><td>work_point</td><td>tpot_ms</td><td class="num">11.2</td><td class="num">11.15 ~ 11.24</td><td class="num">+1.8%</td><td class="num">0.21</td><td class="num">21</td><td><span class="badge b-ok">区间内</span></td><td><span class="badge b-ok">已确认</span></td><td>—</td></tr><tr><td>work_point</td><td>ttft_ms</td><td class="num">310</td><td class="num">308.8 ~ 311.2</td><td class="num">+7.4%</td><td class="num">24.9</td><td class="num">1</td><td><span class="badge b-ok">区间内</span></td><td><span class="badge b-ok">已确认</span></td><td>—</td></tr></tbody></table></div><details><summary>其余并发点（16 行，只用于看曲线，不进正式比较）</summary><div><div class="tbl"><table class=""><thead><tr><th>条件</th><th>指标</th><th class="num">中位数</th><th class="num">波动范围</th><th class="num">对 champion（%）</th><th class="num">增益（原指标）</th><th class="num">校准比</th><th>预期</th><th>确认</th><th>非回归</th></tr></thead><tbody><tr><td>c1</td><td>qps_per_card</td><td class="num">0.034</td><td class="num">0.034 ~ 0.034</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>c1</td><td>throughput_tok_s</td><td class="num">27.2</td><td class="num">27.2 ~ 27.2</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>c1</td><td>tpot_ms</td><td class="num">9.63</td><td class="num">9.591 ~ 9.669</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>c1</td><td>ttft_ms</td><td class="num">146.2</td><td class="num">145.6 ~ 146.8</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:16</td><td>qps_per_card</td><td class="num">0.229</td><td class="num">0.229 ~ 0.229</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:16</td><td>throughput_tok_s</td><td class="num">183.2</td><td class="num">183.2 ~ 183.2</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:16</td><td>tpot_ms</td><td class="num">13.17</td><td class="num">13.15 ~ 13.2</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:16</td><td>ttft_ms</td><td class="num">612.2</td><td class="num">611 ~ 613.4</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:32</td><td>qps_per_card</td><td class="num">0.251</td><td class="num">0.251 ~ 0.251</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:32</td><td>throughput_tok_s</td><td class="num">200.8</td><td class="num">200.8 ~ 200.8</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:32</td><td>tpot_ms</td><td class="num">14.97</td><td class="num">14.94 ~ 15</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:32</td><td>ttft_ms</td><td class="num">1106.2</td><td class="num">1104.0 ~ 1108.4</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:4</td><td>qps_per_card</td><td class="num">0.128</td><td class="num">0.128 ~ 0.128</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:4</td><td>throughput_tok_s</td><td class="num">102.4</td><td class="num">102.4 ~ 102.4</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:4</td><td>tpot_ms</td><td class="num">10.18</td><td class="num">10.16 ~ 10.2</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>sweep:4</td><td>ttft_ms</td><td class="num">198.9</td><td class="num">198.5 ~ 199.3</td><td class="num">—</td><td class="num">—</td><td class="num">—</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div></div></details><h2>机器判定</h2><div class="callout good"><div class="k">数据有效、可以采纳</div>所有门禁和验收项都过</div><div class="tbl"><table class=""><thead><tr><th>#</th><th>验收项</th><th>结果</th></tr></thead><tbody><tr><td>1</td><td>ttft_ms lt 333，实测 310</td><td><span class="badge b-ok">通过</span></td></tr><tr><td>2</td><td>tpot_ms within_pct 5，实测 11.2</td><td><span class="badge b-ok">通过</span></td></tr></tbody></table></div><h3>数据有效性门禁</h3><div class="tbl"><table class=""><thead><tr><th>门禁</th><th>结果</th><th>说明</th></tr></thead><tbody><tr><td>environment</td><td><span class="badge b-ok">通过</span></td><td></td></tr><tr><td>runtime</td><td><span class="badge b-ok">通过</span></td><td></td></tr><tr><td>tool_integrity</td><td><span class="badge b-ok">通过</span></td><td></td></tr><tr><td>no_baseline</td><td><span class="badge b-ok">通过</span></td><td></td></tr><tr><td>weights_identity</td><td><span class="badge b-ok">通过</span></td><td></td></tr></tbody></table></div><h2>裁定</h2><div class="panel"><div class="kv"><dt>归因</dt><dd>一致</dd><dt>采纳</dt><dd><span class="badge b-ok">是</span></dd><dt>证据</dt><dd>hostprof/</dd><dt>Reviewer</dt><dd>se · 12-04 23:43</dd></div><p>图前准备从 24 降到 13 ms</p></div><h3>这次裁定写下的经验（待审）</h3><div class="tbl"><table class=""><thead><tr><th>类型</th><th>结论</th><th>证据</th></tr></thead><tbody><tr><td>corrected</td><td>估图模式的收益前，先把图前准备按来源拆开</td><td>trials/t/x/hostprof</td></tr></tbody></table></div><h2>候选</h2><div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>mechanism_key</td><td>graph_mode.piecewise</td></tr><tr><td>params_key</td><td>graph_mode=prefill+decode</td></tr><tr><td>assumption_keys</td><td>current_version_prefill_no_graph</td></tr><tr><td>confidence</td><td>0.7</td></tr><tr><td>cost_tier</td><td>low</td></tr><tr><td>changes</td><td>{&quot;types&quot;:[&quot;params&quot;],&quot;files&quot;:[],&quot;keys&quot;:[&quot;graph_mode&quot;]}</td></tr><tr><td>budget_npu_minutes</td><td>30.0</td></tr></tbody></table></div><h2>运行记录</h2><div class="kv"><dt>卡槽</dt><dd>slot0</dd><dt>容器</dt><dd>perf</dd><dt>机时</dt><dd>20 分钟</dd><dt>开始 / 结束</dt><dd>12-04 23:23 → 12-04 23:43</dd><dt>精度</dt><dd>{}</dd></div><div class="tag-row"><span class="badge b-ok">check_env</span><span class="badge b-ok">warmup</span><span class="badge b-ok">correctness</span><span class="badge b-ok">formal</span><span class="badge b-ok">sweep</span><span class="badge b-ok">cleanup</span></div><div class="tbl"><table class=""><thead><tr><th>条件</th><th>角色</th><th>轮次</th><th>剔除</th></tr></thead><tbody><tr><td>8</td><td>work_point</td><td>6</td><td>True</td></tr><tr><td>1</td><td>c1</td><td>6</td><td>True</td></tr><tr><td>4</td><td>sweep</td><td>2</td><td>—</td></tr><tr><td>16</td><td>sweep</td><td>2</td><td>—</td></tr><tr><td>32</td><td>sweep</td><td>2</td><td>—</td></tr></tbody></table></div><div class="foot"><a href="../index.html">回总览</a>　·　<a href="../stages/1.html">内环</a></div></main></div></body></html>

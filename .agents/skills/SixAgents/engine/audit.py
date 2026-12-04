@@ -1,9 +1,9 @@
-"""评测器审计。开跑前先当攻击方：拿已知是坏的候选去骗评分器，每条作弊都要被拦下。
+"""评测器审计。当一次攻击方：拿已知是坏的候选去骗评分器，每条作弊都要被拦下。
 
-攻击清单对应设计第 7 节。审计在一个临时项目里做，用合成数据，不碰真实项目；只往真实项目的注册表里
-记一条审计结果（通过与否、工具层指纹）。上机出租约前要求当前指纹下有一条通过的审计。
+审计在一个临时项目里做，用合成数据和内置标准契约，不碰真实项目；只往真实项目的注册表里记一条审计结果
+（通过与否、工具层指纹）。它是改过 engine 之后的自测：契约把 audit 列进必停点（autonomy.mandatory_stops）时，
+上机出租约前才要求当前指纹下有一条通过的审计。攻击清单对应设计第 7 节。
 """
-import copy
 import json
 import shutil
 import tempfile
@@ -463,11 +463,11 @@ def run(ctx, approver="human", allow_legacy=False) -> dict:
         else:
             if c["adapter"] != "raw_per_request":
                 warnings.append("这份契约用的 %s 适配器只读逐轮统计值，不重算指标，比生产用弱" % c["adapter"])
-            cc = copy.deepcopy(c)
-            cc["approved_by"] = "human"
-            cc["stop"] = {"no_gain_trials": 1000, "empty_rounds": 1000}
-            cc["budget"] = {"npu_minutes": 100000, "wall_clock_hours": 240}
-            cc["strategy"] = {"max_active_trials": 1, "generators": ["vllm"]}
+            # 作弊用例的数字是按内置标准契约造的，所以审计固定按它跑：审的是评分器和门禁，和项目契约的口径无关
+            cc = F.base_contract(stop={"no_gain_trials": 1000, "empty_rounds": 1000},
+                                 budget={"npu_minutes": 100000, "wall_clock_hours": 240},
+                                 strategy={"max_active_trials": 1, "generators": ["vllm"]})
+            warnings.append("审计按内置标准契约跑，审的是评分器和门禁，不是项目契约的口径")
             F.write(tmp / "contract.yaml", cc)
             skill = F.sandbox(tmp)
             tasks_root = tmp / "tasks"
@@ -510,7 +510,7 @@ def run(ctx, approver="human", allow_legacy=False) -> dict:
             if not (report["control"]["eligible"] and report["control"]["adopted"]):
                 failures.append("control：守规矩的候选没能通过并被采纳")
             report.update({"ok": not failures, "passed": not failures, "failures": failures, "warnings": warnings,
-                           "harness": ctx.harness, "n_attacks": len(report["attacks"])})
+                           "contract": "standard", "harness": ctx.harness, "n_attacks": len(report["attacks"])})
     finally:
         util.set_head_dir(None)
         shutil.rmtree(tmp, ignore_errors=True)

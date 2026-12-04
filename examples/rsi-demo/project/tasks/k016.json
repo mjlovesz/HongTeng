@@ -1,0 +1,57 @@
+{
+  "task_id": "k016",
+  "kind": "plan_final",
+  "ref": null,
+  "role": "Strategist",
+  "objective": "写组合卡",
+  "todo": [
+    "trial_ids 只列裁定为采纳的试次",
+    "主指标的预期区间要写清「单项之和只是上界」",
+    "两项以上的组合列消融配置",
+    "验收门槛在看到结果之前定死",
+    "artifacts 写组合用到的权重和插件的 sha256"
+  ],
+  "inputs": {
+    "adopted": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获"
+      }
+    ]
+  },
+  "output": {
+    "path": "final/plan.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "compare_to 指向基线",
+    "验收标准含主指标一条"
+  ],
+  "context": {
+    "required": [
+      "theory（what、why_faster、question、hypothesis 四项）",
+      "expected（主指标要有 range、upper、basis）",
+      "mechanism_holds_if、mechanism_fails_if",
+      "trial_plan（列表）",
+      "changes（types 与候选一致，files 是白名单）",
+      "numerics_changed",
+      "resources（cards、npu_minutes、hostprof）",
+      "acceptance",
+      "compare_to",
+      "cited_experiences"
+    ],
+    "acceptance_ops": {
+      "lt/le/gt/ge": "value",
+      "between": "range: [下限, 上限]",
+      "within_pct": "value（相对基线的百分比）"
+    },
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
+    "baseline": "t001"
+  },
+  "issued_at": "2026-12-04T23:43:28+08:00"
+}

@@ -1,0 +1,28 @@
+[
+  {
+    "layer": "L1",
+    "target": "x001",
+    "change": "add",
+    "diff": "估图模式的收益前，先把图前准备按来源拆开，再判断算子融合能不能穿透到端到端",
+    "claim": {
+      "metric": "calibration_error",
+      "expected": "down"
+    },
+    "evidence": [
+      "x001"
+    ]
+  },
+  {
+    "layer": "L2",
+    "target": "strategies/ranking.yaml",
+    "change": "edit",
+    "diff": "{\"gain\": 0.8}",
+    "claim": {
+      "metric": "adoption_rate",
+      "expected": "up"
+    },
+    "evidence": [
+      "t002"
+    ]
+  }
+]

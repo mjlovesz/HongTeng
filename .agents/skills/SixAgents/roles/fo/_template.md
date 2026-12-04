@@ -16,7 +16,7 @@
 ## 输入
 
 - 需求确认单：`<项目目录>/reports/需求确认单.md`
-- 当前基线：项目卡“本轮对照”所指的目录（首次是 `<项目目录>/exps/exp-base/`，重测后是 `exp-base-vN`）。读其中的 `RESULT.md`，prof 在同目录的 `prof/` 和 `hostprof/`
+- 当前基线：版本最大、报告判定为“有效”的基线目录（首次是 `<项目目录>/exps/exp-base/`，重测后是 `exp-base-vN`，新一轮是 `exp-base-rN`）。项目卡“本轮对照”必须和它一致。读其中的 `RESULT.md`，prof 在同目录的 `prof/` 和 `hostprof/`
 - 模型结构报告：`<项目目录>/reports/模型结构报告.md`
 - 经验库：`<项目目录>/EXPERIENCE.md`，做理论分析前必读
 - 跨项目经验：`knowledge/lessons.md`（以前的项目回流进来的坑和验证有效的做法），做理论分析前和写实验卡前读和本方向有关的小节

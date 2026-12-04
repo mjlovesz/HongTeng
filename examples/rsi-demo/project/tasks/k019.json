@@ -1,0 +1,118 @@
+{
+  "task_id": "k019",
+  "kind": "distill",
+  "ref": null,
+  "role": "Distiller",
+  "objective": "把项目经验蒸馏成 skill 提案",
+  "todo": [
+    "挑跨项目成立的条目",
+    "每条提案一处有界改动，指向 L0 / L1 / L2 的具体目标",
+    "写清预期效果 claim 和证据"
+  ],
+  "inputs": {
+    "experiences": [
+      {
+        "experience_id": "x001",
+        "kind": "corrected",
+        "statement": "估图模式的收益前，先把图前准备按来源拆开",
+        "trigger": {
+          "domains": [
+            "vllm"
+          ],
+          "topics": [
+            "图模式"
+          ],
+          "change_types": [
+            "params"
+          ]
+        },
+        "scope": {
+          "model_families": [
+            "*"
+          ],
+          "hardware": [
+            "910C"
+          ],
+          "cann": "8.0",
+          "framework": "vllm-ascend"
+        },
+        "evidence": [
+          "trials/t/x/hostprof"
+        ],
+        "status": "valid",
+        "supersedes": null,
+        "depends_on": "[]",
+        "stats": {
+          "retrieved": 2
+        },
+        "origin": "{\"project\": \"rsi_demo_20261204\", \"trial\": \"t002\"}",
+        "reviewed_by": "se",
+        "note": null
+      },
+      {
+        "experience_id": "x002",
+        "kind": "pitfall",
+        "statement": "只融合 RMSNorm 时，算子省下的时间被图前准备吃掉，端到端没有收益",
+        "trigger": {
+          "domains": [
+            "vllm"
+          ],
+          "topics": [
+            "图模式"
+          ],
+          "change_types": [
+            "params"
+          ]
+        },
+        "scope": {
+          "model_families": [
+            "*"
+          ],
+          "hardware": [
+            "910C"
+          ],
+          "cann": "8.0",
+          "framework": "vllm-ascend"
+        },
+        "evidence": [
+          "trials/t003/prof"
+        ],
+        "status": "valid",
+        "supersedes": null,
+        "depends_on": "[]",
+        "stats": {
+          "retrieved": 1
+        },
+        "origin": "{\"project\": \"rsi_demo_20261204\", \"trial\": \"t003\"}",
+        "reviewed_by": "se",
+        "note": null
+      }
+    ]
+  },
+  "output": {
+    "path": "distill/proposals.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "不改 L3（编排器、评分器、门禁、注册表、密封库）",
+    "diff 要能直接应用"
+  ],
+  "context": {
+    "targets": {
+      "L0": "roles/<name>.yaml（角色与提示词）",
+      "L1": "experience/<本项目经验编号>（add 到共享库）或 knowledge/<文件>.md",
+      "L2": "strategies/ranking.yaml（gain、confidence、cost 三个权重）"
+    },
+    "claim_metrics": [
+      "adoption_rate",
+      "gain_per_npu_minute",
+      "calibration_error",
+      "repeated_pitfall_rate",
+      "unattributed_rate",
+      "experience_hit_quality",
+      "human_interventions"
+    ],
+    "as_is": false
+  },
+  "issued_at": "2026-12-04T23:43:29+08:00"
+}

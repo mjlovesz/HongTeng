@@ -1,0 +1,146 @@
+{
+  "contract_id": "rsi_demo_20261204",
+  "version": 1,
+  "approved_by": "human",
+  "goal": {
+    "primary": "ttft_ms",
+    "sla": {
+      "tpot_ms": 11.5,
+      "ttft_ms": 450
+    },
+    "targets": {
+      "ttft_ms": 300
+    }
+  },
+  "metrics": {
+    "ttft_ms": {
+      "direction": "lower"
+    },
+    "tpot_ms": {
+      "direction": "lower"
+    },
+    "qps_per_card": {
+      "direction": "higher"
+    },
+    "throughput_tok_s": {
+      "direction": "higher"
+    }
+  },
+  "workload": {
+    "input_len": 11500,
+    "output_len": 200,
+    "hit_rate_window": [
+      0.37,
+      0.43
+    ],
+    "concurrency_points": [
+      1,
+      4,
+      8,
+      16,
+      32
+    ],
+    "cards": 4,
+    "warmup_requests": 64,
+    "repeats_formal": 5
+  },
+  "boundary": {
+    "params": true,
+    "code": true,
+    "operators": true,
+    "quant": true,
+    "speculative": true
+  },
+  "accuracy": {
+    "small_set": {
+      "name": "gsm8k_50",
+      "max_drop_items": 1
+    },
+    "mid_set": "mid_v1",
+    "full_set": "full_v1"
+  },
+  "gates": {
+    "error_rate_max": 0.0,
+    "repeats_min": 3
+  },
+  "sealed_payloads": [
+    "full_v1",
+    "mid_v1"
+  ],
+  "adapter": "raw_per_request",
+  "budget": {
+    "npu_minutes": 720,
+    "wall_clock_hours": 24
+  },
+  "stop": {
+    "no_gain_trials": 3,
+    "empty_rounds": 2
+  },
+  "autonomy": {
+    "level": "supervised",
+    "mandatory_stops": [
+      "contract",
+      "skill_release",
+      "budget_increase",
+      "contract_change"
+    ]
+  },
+  "authorized": [],
+  "retrieval": {
+    "top_k": 4,
+    "require_scope_match": true
+  },
+  "env": {
+    "hardware": [
+      "910C"
+    ],
+    "cann": "8.0",
+    "framework": "vllm-ascend",
+    "model_families": [
+      "*"
+    ]
+  },
+  "slots": [
+    {
+      "slot_id": "slot0",
+      "cards": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "container": "perf",
+      "ports": [
+        8000,
+        8003
+      ],
+      "workdir": "/work/s0"
+    },
+    {
+      "slot_id": "slot1",
+      "cards": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "container": "perf",
+      "ports": [
+        8010,
+        8013
+      ],
+      "workdir": "/work/s1"
+    }
+  ],
+  "baseline_npu_minutes": 60,
+  "vault_budget": {
+    "full_v1": 1,
+    "mid_v1": 1
+  },
+  "strategy": {
+    "max_active_trials": 1,
+    "generators": [
+      "vllm"
+    ]
+  }
+}

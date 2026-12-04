@@ -1,0 +1,57 @@
+{
+  "task_id": "k017",
+  "kind": "review_final",
+  "ref": "final-1",
+  "role": "Reviewer",
+  "objective": "审组合卡",
+  "todo": [
+    "读组合卡",
+    "通过或打回，写意见"
+  ],
+  "inputs": {
+    "plan": "final/plan.yaml"
+  },
+  "output": {
+    "path": "final/review.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "验收门槛不能在看到结果后放宽"
+  ],
+  "context": {
+    "plan": {
+      "trial_ids": [
+        "t002"
+      ],
+      "expected": {
+        "ttft_ms": {
+          "range": [
+            300,
+            320
+          ],
+          "basis_note": "单项之和只是上界"
+        }
+      },
+      "ablations": [],
+      "acceptance": [
+        {
+          "metric": "ttft_ms",
+          "op": "lt",
+          "value": 325
+        },
+        {
+          "metric": "tpot_ms",
+          "op": "within_pct",
+          "value": 5
+        }
+      ],
+      "compare_to": "t001",
+      "artifacts": {
+        "weights_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "plugin_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    "baseline": "t001"
+  },
+  "issued_at": "2026-12-04T23:43:28+08:00"
+}

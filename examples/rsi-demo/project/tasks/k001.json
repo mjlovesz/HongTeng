@@ -1,0 +1,24 @@
+{
+  "task_id": "k001",
+  "kind": "survey",
+  "ref": null,
+  "role": "Executor",
+  "objective": "只读摸底测试机环境",
+  "todo": [
+    "查卡数、空闲卡、显存占用、容器镜像、版本（Python、torch、CANN、框架提交号）、占用进程、NUMA 亲和、CPU 核数和每个 NUMA 节点的核、可拆槽数",
+    "不安装、不改文件、不停进程",
+    "结果写成 JSON"
+  ],
+  "inputs": {},
+  "output": {
+    "path": "env.json",
+    "format": "json"
+  },
+  "rules": [
+    "字段：cards_total、cards_free、memory_used_gb、container、versions、occupied、numa、slots_available"
+  ],
+  "context": {
+    "contract": "rsi_demo_20261204"
+  },
+  "issued_at": "2026-12-04T23:43:24+08:00"
+}

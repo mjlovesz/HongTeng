@@ -38,6 +38,35 @@ def bad_run(ctx, task) -> dict:
     return run
 
 
+def slots(n) -> list:
+    """n 个互不重叠的卡槽，每个四张卡。"""
+    return [{"slot_id": "slot%d" % i, "cards": list(range(4 * i, 4 * i + 4)), "container": "perf",
+             "ports": [8000 + 10 * i, 8003 + 10 * i], "workdir": "/work/s%d" % i} for i in range(n)]
+
+
+def drain(ctx, submit=None) -> list:
+    """像主会话那样连着跑 next：每拿到一个没派过的任务就交给 submit，直到 next 交回在途的任务或停点。
+    返回这一轮拿到的任务。不传 submit 就只拿不交。"""
+    got = []
+    for _ in range(50):
+        n = flow.next_task(ctx)
+        if n.get("kind") == "stop" or n.get("reissued"):
+            return got
+        got.append(n)
+        if submit:
+            submit(n)
+    raise AssertionError("next 一直在给新任务")
+
+
+def prep(ctx, n) -> None:
+    """把写卡、审卡、实现一步交回去。上机任务不动。"""
+    base = ctx.reg.one("SELECT baseline_trial FROM champion ORDER BY id DESC LIMIT 1")["baseline_trial"]
+    obj = {"plan_card": F.card(compare_to=base), "review_card": {"decision": "approve", "reviewer": "se", "comments": "预期推导成立"},
+           "implement": F.implement_rec()}.get(n["kind"])
+    assert n["kind"] != "execute" and obj, n["kind"]
+    assert write_submit(ctx, n, obj)["ok"]
+
+
 class InnerLoopTest(EnvCase):
     CONTRACT = LOOSE
 
@@ -71,19 +100,119 @@ class InnerLoopTest(EnvCase):
         self.assertFalse(jload(x["stats"]).get("positive"))  # x001 是这次裁定新写的，不是被引用的条目，不记引用结果
         self.assertEqual(flow.next_task(self.ctx)["kind"], "propose")
 
-    def test_next_does_not_stack_duplicate_tasks(self):
-        t = flow.next_task(self.ctx)
-        self.assertEqual(t["kind"], "propose")
-        self.assertEqual({flow.next_task(self.ctx)["task_id"] for _ in range(3)}, {t["task_id"]})
+    def test_next_hands_back_in_flight_task_instead_of_stacking_duplicates(self):
+        """没有新活时 next 把在途的任务交回并标上 reissued：重跑 next 不会攒出一串同样的任务。"""
+        t = flow.next_task(self.ctx)  # 基线归档那一轮已经发出了提案任务，这里拿到的是它
+        self.assertEqual((t["kind"], t["reissued"]), ("propose", True))
+        for _ in range(3):
+            again = flow.next_task(self.ctx)
+            self.assertEqual((again["task_id"], again["reissued"]), (t["task_id"], True))
         self.assertEqual(self.reg.one("SELECT COUNT(*) AS n FROM tasks")["n"], 3)  # 摸底、基线执行、提案
+        self.assertEqual(flow.summary(self.ctx)["in_flight"],
+                         [{"task_id": t["task_id"], "kind": "propose", "ref": "vllm", "attempts": 0}])
         r = write_submit(self.ctx, t, [candidate()])
         self.assertTrue(r["ok"], r)
         with self.assertRaises(FlowError):
             flow.submit(self.ctx, t["task_id"])
-        tid = r["result"]["admitted"][0]["trial_id"]
-        t = drive_queued(self.ctx)
-        self.assertEqual((t["kind"], t["ref"]), ("execute", tid))
-        self.assertEqual({flow.next_task(self.ctx)["task_id"] for _ in range(3)}, {t["task_id"]})
+
+    def test_each_trial_gets_its_own_task_in_every_dispatch_round(self):
+        """两个卡槽。主会话连着跑 next 做一轮派发：排队的两个试次各拿到写卡任务；审卡、实现、上机也一样，
+        两个试次同时占着两个卡槽。"""
+        ctx = self.ctx
+        r = write_submit(ctx, flow.next_task(ctx), [candidate(1), candidate(2)])
+        first, second = [a["trial_id"] for a in r["result"]["admitted"]]
+        for kind in ("plan_card", "review_card", "implement"):
+            got = drain(ctx)
+            self.assertEqual([(n["kind"], n["ref"]) for n in got], [(kind, first), (kind, second)])
+            for n in got:
+                prep(ctx, n)
+        got = drain(ctx)
+        self.assertEqual(sorted((n["kind"], n["ref"]) for n in got), [("execute", first), ("execute", second)])
+        self.assertEqual(len(ctx.reg.all("SELECT 1 FROM leases WHERE status='active'")), 2)  # 两个试次同时在机上
+        back = flow.next_task(ctx)  # 没有新活：交回最早的上机任务
+        self.assertEqual((back["kind"], back["reissued"]), ("execute", True))
+        self.assertEqual(sorted(x["ref"] for x in back["status"]["in_flight"]), [first, second])
+        self.assertTrue(F.submit_run(ctx, got[0], good_run(ctx, got[0]))["ok"])
+        got2 = drain(ctx)  # 跑完的试次马上拿到裁定任务，不用等另一个试次交回
+        self.assertEqual([(n["kind"], n["ref"]) for n in got2], [("verdict", got[0]["ref"])])
+        self.assertNotIn("reissued", got2[0])
+        self.assertEqual(ctx.reg.one("SELECT COUNT(*) AS n FROM tasks WHERE kind='execute' AND ref=? AND status='issued'",
+                                     got[1]["ref"])["n"], 1)  # 另一个试次的上机任务还在途，没有被重复发
+
+    def test_one_slot_next_trial_is_ready_the_moment_the_card_frees(self):
+        """只有一个卡槽：第一个试次占卡时，第二个试次的无卡准备照常做完在等卡；卡一空就上。"""
+        ctx = self.fresh("one-slot", F.base_contract(stop={"no_gain_trials": 100, "empty_rounds": 100}, slots=slots(1)))
+        r = write_submit(ctx, flow.next_task(ctx), [candidate(1), candidate(2)])
+        first, second = [a["trial_id"] for a in r["result"]["admitted"]]
+        for kind in ("plan_card", "review_card", "implement"):
+            got = drain(ctx)
+            self.assertEqual([(n["kind"], n["ref"]) for n in got], [(kind, first), (kind, second)])
+            for n in got:
+                prep(ctx, n)
+        got = drain(ctx)
+        self.assertEqual([(n["kind"], n["ref"]) for n in got], [("execute", first)])
+        self.assertEqual(ctx.reg.one("SELECT status FROM trials WHERE trial_id=?", second)["status"], "prepared")
+        back = flow.next_task(ctx)
+        self.assertEqual((back["kind"], back["ref"], back["reissued"]), ("execute", first, True))  # 第二个试次在等卡
+        self.assertIn("等卡槽", back["idle"]["action"])
+        self.assertEqual(back["idle"]["pending"], [second])
+        self.assertTrue(F.submit_run(ctx, got[0], good_run(ctx, got[0]))["ok"])
+        got = drain(ctx)
+        # 同一轮派发里先给新试次的上机任务（卡正空着），再给跑完那个试次的裁定
+        self.assertEqual(sorted((n["kind"], n["ref"]) for n in got), [("execute", second), ("verdict", first)])
+        self.assertEqual(ctx.reg.one("SELECT slot_id FROM leases WHERE trial_id=? AND status='active'", second)["slot_id"], "slot0")
+
+    def test_in_flight_cap_defaults_to_two_per_slot(self):
+        """在途试次的上限：契约写了 strategy.max_active_trials 就用它，没写是卡槽数的两倍。
+        没到上限时每个生成器的提案任务各发各的；到了上限不再提候选，手上的活照常推进。"""
+        self.assertEqual(flow.max_active(self.ctx), 1)  # 默认契约写了 1，照用
+        self.assertEqual(flow.max_active(self.fresh("cap-three", F.base_contract(slots=slots(3), strategy={"generators": ["vllm"]}))), 6)
+        one = self.fresh("cap-one", F.base_contract(slots=slots(1), strategy={"generators": ["vllm", "operator", "posttrain"]}))
+        self.assertEqual(flow.max_active(one), 2)
+        props = drain(one)  # vllm 的提案任务在立基线那一轮就发出了，这里再发另外两个生成器的
+        self.assertEqual([(n["kind"], n["ref"]) for n in props], [("propose", "operator"), ("propose", "posttrain")])
+        self.assertEqual(sorted(x["ref"] for x in flow.summary(one)["in_flight"]), ["operator", "posttrain", "vllm"])
+        self.assertTrue(write_submit(one, props[0], [candidate(1), candidate(2)])["ok"])  # 两个试次在途，到了上限
+        got = drain(one)
+        self.assertEqual([n["kind"] for n in got], ["plan_card", "plan_card"])
+        self.assertIn("在途试次到了上限（2）", flow.next_task(one)["idle"]["action"])
+        self.assertEqual(one.reg.one("SELECT COUNT(*) AS n FROM tasks WHERE kind='propose'")["n"], 3)  # 没有再提
+
+    def test_no_candidates_needs_consecutive_empty_proposals_and_no_trial_in_flight(self):
+        """空列表是合法回执，算一轮空提案。有候选准入，空提案计数从头来。连续空提案到了上限，
+        还有试次在途时不收口；在途试次都跑完了才按无候选收口。"""
+        ctx = self.fresh("no-candidates", F.base_contract(strategy={"generators": ["vllm"]}))
+        r = write_submit(ctx, flow.next_task(ctx), [])  # 立基线那一轮发出的提案任务：交空列表
+        self.assertTrue(r["ok"] and r["result"]["admitted"] == [], r)
+        self.assertEqual(flow.summary(ctx)["empty_rounds"], 1)
+        t = flow.next_task(ctx)
+        self.assertEqual(t["kind"], "propose")
+        r = write_submit(ctx, t, [candidate(1)])
+        self.assertEqual((len(r["result"]["admitted"]), flow.summary(ctx)["empty_rounds"]), (1, 0))  # 准入了，计数清零
+        n = flow.next_task(ctx)
+        self.assertEqual(n["kind"], "plan_card")
+        for _ in range(2):  # 接着两次空提案：到了上限
+            p = flow.next_task(ctx)
+            self.assertEqual(p["kind"], "propose")
+            self.assertTrue(write_submit(ctx, p, [])["ok"])
+        self.assertEqual(flow.summary(ctx)["empty_rounds"], 2)
+        back = flow.next_task(ctx)
+        self.assertEqual((back["kind"], back["reissued"], ctx.reg.meta_get("phase")), ("plan_card", True, "inner"))  # 试次还在途，不收口
+        self.assertIn("不再提了", back["idle"]["action"])
+        prep(ctx, n)
+        for kind in ("review_card", "implement"):
+            n = flow.next_task(ctx)
+            self.assertEqual(n["kind"], kind)
+            prep(ctx, n)
+        run_task = flow.next_task(ctx)
+        self.assertEqual(run_task["kind"], "execute")
+        self.assertTrue(F.submit_run(ctx, run_task, good_run(ctx, run_task))["ok"])
+        v = flow.next_task(ctx)
+        self.assertEqual(v["kind"], "verdict")
+        self.assertTrue(write_submit(ctx, v, verdict(False, "practice"))["ok"])
+        n = flow.next_task(ctx)  # 裁定交回后试次归档，在途清零，这时才按无候选收口
+        self.assertEqual(n["kind"], "distill")
+        self.assertEqual((flow.summary(ctx)["inner_stop"], ctx.reg.meta_get("phase")), ("no_candidates", "outer"))
 
     def test_two_queued_candidates_both_get_cards(self):
         """一批排进两个候选、并发上限是 1：第一个排队的一定拿得到写卡任务，不能停在「暂无可派任务」。"""
@@ -92,6 +221,76 @@ class InnerLoopTest(EnvCase):
         self.assertEqual(len(r["result"]["admitted"]), 2)
         n = flow.next_task(self.ctx)
         self.assertEqual((n["kind"], n["ref"]), ("plan_card", "t002"))
+
+    def test_in_flight_baseline_execute_is_handed_back_without_duplicates(self):
+        """基线的上机任务在途时反复跑 next：交回同一个任务，不会再建基线，也不会提前发提案。"""
+        ctx = self.project("fresh")
+        F.setup(ctx, "tester")
+        t = flow.next_task(ctx)
+        self.assertEqual((t["kind"], t["context"]["baseline"]), ("execute", True))
+        for _ in range(3):
+            again = flow.next_task(ctx)
+            self.assertEqual((again["task_id"], again["reissued"], again["idle"]["action"]),
+                             (t["task_id"], True, "基线在上机，等运行记录交回"))
+        self.assertEqual([x["kind"] for x in flow.summary(ctx)["in_flight"]], ["execute"])
+        self.assertEqual(ctx.reg.one("SELECT COUNT(*) AS n FROM trials WHERE kind='baseline'")["n"], 1)
+        self.assertEqual(ctx.reg.one("SELECT COUNT(*) AS n FROM candidates WHERE generator='baseline'")["n"], 1)
+        self.assertEqual(ctx.reg.one("SELECT COUNT(*) AS n FROM tasks")["n"], 2)  # 摸底、基线执行
+
+    def test_final_takes_a_free_slot_while_a_trial_is_still_running(self):
+        """内环停了、还有试次在机上：终验有空槽就上，不等它。"""
+        run_to_adoption(self.ctx)
+        r = write_submit(self.ctx, flow.next_task(self.ctx), [candidate(1)])
+        tid = r["result"]["admitted"][0]["trial_id"]
+        t = drive_queued(self.ctx)  # 这个试次占着 slot0
+        self.assertEqual(t["ref"], tid)
+        flow.request_stop(self.ctx, "boss", "时间到了")
+        n = flow.next_task(self.ctx)
+        self.assertEqual(n["kind"], "plan_final")
+        base = self.reg.one("SELECT baseline_trial FROM champion ORDER BY id DESC LIMIT 1")["baseline_trial"]
+        adopted = self.reg.one("SELECT trial_id FROM adopted")["trial_id"]
+        self.assertTrue(write_submit(self.ctx, n, final_plan(self.ctx, adopted, base))["ok"])
+        n = flow.next_task(self.ctx)
+        self.assertEqual(n["kind"], "review_final")
+        self.assertTrue(write_submit(self.ctx, n, {"decision": "approve", "reviewer": "se", "comments": "门槛没放宽"})["ok"])
+        n = flow.next_task(self.ctx)
+        self.assertEqual((n["kind"], n["ref"]), ("execute_final", "final-1"))
+        self.assertNotIn("reissued", n)
+        self.assertEqual([(l["trial_id"], l["slot_id"]) for l in self.reg.all("SELECT trial_id, slot_id FROM leases WHERE status='active' ORDER BY rowid")],
+                         [(tid, "slot0"), ("final-1", "slot1")])
+        self.assertEqual(sorted(x["kind"] for x in n["status"]["in_flight"]), ["execute", "execute_final"])
+        again = flow.next_task(self.ctx)  # 终验任务已经在途：不重复发，交回最早的上机任务
+        self.assertEqual((again["task_id"], again["reissued"]), (t["task_id"], True))
+
+    def test_final_waits_only_for_a_free_slot(self):
+        """只有一个卡槽、又被试次占着：终验等卡槽，别的照常推进；卡一空终验就上。"""
+        ctx = self.fresh("final-one-slot", F.base_contract(slots=slots(1)))
+        run_to_adoption(ctx)
+        r = write_submit(ctx, flow.next_task(ctx), [candidate(1)])
+        tid = r["result"]["admitted"][0]["trial_id"]
+        t = drive_queued(ctx)
+        flow.request_stop(ctx, "boss", "时间到了")
+        base = ctx.reg.one("SELECT baseline_trial FROM champion ORDER BY id DESC LIMIT 1")["baseline_trial"]
+        adopted = ctx.reg.one("SELECT trial_id FROM adopted")["trial_id"]
+        finals = []
+
+        def closing(n):
+            if n["kind"] == "plan_final":
+                write_submit(ctx, n, final_plan(ctx, adopted, base))
+            elif n["kind"] == "review_final":
+                write_submit(ctx, n, {"decision": "approve", "reviewer": "se", "comments": "门槛没放宽"})
+            elif n["kind"] == "verdict":
+                write_submit(ctx, n, verdict(False, "practice"))
+            elif n["kind"] == "execute_final":
+                finals.append(n)
+            else:
+                raise AssertionError("这时不该有 %s" % n["kind"])
+
+        self.assertEqual([n["kind"] for n in drain(ctx, closing)], ["plan_final", "review_final"])
+        self.assertEqual(finals, [])  # 唯一的卡槽被试次占着，终验在等
+        self.assertTrue(F.submit_run(ctx, t, good_run(ctx, t))["ok"])
+        got = drain(ctx, closing)
+        self.assertEqual([(n["kind"], n["ref"]) for n in got], [("verdict", tid), ("execute_final", "final-1")])
 
     def test_exhausted_task_halts_until_redo(self):
         t = flow.next_task(self.ctx)
@@ -520,6 +719,18 @@ class SchedulerTest(EnvCase):
         self.assertEqual((l["slot_id"], self.reg.one("SELECT npu_minutes FROM leases WHERE lease_id=?", hp["lease_id"])["npu_minutes"]),
                          ("slot0", 0))
 
+    def test_slot_cpus_reach_the_execute_task(self):
+        """卡槽绑了 CPU 核：上机任务书带上这组核，步骤里写明服务进程和压测发包进程都绑上去。没写 cpus 的卡槽不带。"""
+        slots = [dict(s, cpus=list(range(8 * i, 8 * i + 8))) for i, s in enumerate(F.base_contract()["slots"])]
+        ctx = self.fresh("cpus", F.base_contract(slots=slots))
+        t = F.to_execute(ctx)
+        want = next(s for s in slots if s["slot_id"] == t["context"]["slot"]["slot_id"])["cpus"]
+        self.assertEqual(t["context"]["slot"]["cpus"], want)
+        self.assertTrue(any("绑到卡槽的 cpus" in x for x in t["todo"]), t["todo"])
+        plain = F.to_execute(self.fresh("no-cpus"))  # 默认契约的卡槽没写 cpus
+        self.assertIsNone(plain["context"]["slot"]["cpus"])
+        self.assertFalse(any("cpus" in x for x in plain["todo"]), plain["todo"])
+
     def test_budget_and_wall_clock(self):
         self.assertEqual(self.lease("big", minutes=721), (None, "budget"))
         self.reg.run("INSERT INTO budget(delta, reason, actor, at) VALUES(10, 't', 'human:x', '2026-12-04T00:00:00+08:00')")
@@ -570,12 +781,11 @@ class ReportAndCliTest(EnvCase):
                                       "versions": {}, "occupied": [], "numa": {}, "slots_available": 2})
         self.assertTrue(self.cli("submit", "--task", "k001", project=p)[1]["ok"])
         code, out = self.cli("next", project=p)
-        self.assertEqual((code, out["kind"], out["reason"]), (0, "stop", "audit_required"))  # 摸底之后、审计之前：不放行
+        self.assertEqual(out["kind"], "execute")  # 默认契约不要求审计：摸底之后直接给基线的上机任务
         code, st = self.cli("status", "--events", "3", project=p)
         self.assertEqual((st["phase"], st["tasks"][0]["status"], len(st["events"])), ("setup", "done", 3))
         code, v = self.cli("verify", project=p)
-        # 链和指纹都没问题；这个项目还没跑 audit，所以整体 ok 不为真
-        self.assertEqual((v["chain_broken"], v["tail_removed"], v["harness_ok"], v["audit_ok"], v["ok"]), ([], False, True, False, False))
+        self.assertEqual((v["chain_broken"], v["tail_removed"], v["harness_ok"], v["audit_ok"], v["ok"]), ([], False, True, True, True))
         self.assertTrue(self.cli("render", project=p)[1]["ok"])
         self.assertEqual(self.cli("metrics", project=p)[1]["trials"], 0)
         self.assertEqual(self.cli("experience", "list", project=p)[1], [])
@@ -583,6 +793,21 @@ class ReportAndCliTest(EnvCase):
         v = self.cli("verify", project=p)[1]
         self.assertEqual((v["ok"], v["chain_broken"], v["tail_removed"]), (False, [], True))
         self.assertEqual(self.cli("vault-eval", "--payload", "nope", "--endpoint", "http://127.0.0.1:1/x", "--trial", "t1", project=p)[1]["ok"], False)
+
+    def test_cli_stops_at_audit_only_when_the_contract_lists_it(self):
+        """评测器审计默认不是必停点。契约的必停点里列了 audit，上机前才要求一条通过的审计。"""
+        stops = F.base_contract()["autonomy"]["mandatory_stops"] + ["audit"]
+        p = self.project("strict", F.base_contract(autonomy={"level": "supervised", "mandatory_stops": stops}))
+        self.cli("approve-contract", "--approver", "boss", project=p)
+        code, out = self.cli("next", project=p)
+        self.assertEqual(out["kind"], "survey")
+        F.write(p.root / "env.json", {"cards_total": 8, "cards_free": 8, "memory_used_gb": 0, "container": "perf",
+                                      "versions": {}, "occupied": [], "numa": {}, "slots_available": 2})
+        self.assertTrue(self.cli("submit", "--task", out["task_id"], project=p)[1]["ok"])
+        code, out = self.cli("next", project=p)
+        self.assertEqual((code, out["kind"], out["reason"]), (0, "stop", "audit_required"))
+        v = self.cli("verify", project=p)[1]
+        self.assertEqual((v["audit_ok"], v["ok"]), (False, False))  # 要求审计而还没跑：整体 ok 不为真
 
 
 if __name__ == "__main__":

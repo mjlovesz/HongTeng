@@ -18,7 +18,7 @@
 1. **读 CSV 并探测。** 跑 `python -I scripts/prof_report/prof_csv.py <kernel_details.csv>` 确认列映射和单位，再跑 `python -I scripts/prof_report/autodetect.py <kernel_details.csv> --json autodetect.json` 拿锚点候选和层数投票。细节见 `knowledge/prof-report/csv-and-segmentation.md`。
 2. **定结构，不靠猜。** 读模型的 `config.json` 和 forward 源码，确定层数、层类型、每层的功能块和执行顺序，与 autodetect 证据互证。只凭算子名推断结构是不允许的。
 3. **写或复用 profile。** 已有同结构模型可直接用 `scripts/prof_report/profiles/` 里的 profile（如 `qwen3_5_moe_48l`）；新模型先用 `autodetect.py --emit-profile <name>` 出草稿，再跑 `layer_order.py` 取代表层逐 task 序列，把行号段填进 `TREE`。示例见 `knowledge/prof-report/qwen3_5_48l-example.md`。
-4. **生成交互式 HTML 报告（必达效果）。** 跑 `python -I scripts/prof_report/make_html.py <kernel_details.csv> -o report.html --profile <name>`，产出 `prof_<tag>/`（含 `report.html`、`RESULT.md`、`data/`、`cmd/`），整目录放进当前基线目录的 `prof/`。当前基线是项目卡“本轮对照”所指的目录，首次是 `exps/exp-base/`，重测后是 `exp-base-vN`。报告必须包含：
+4. **生成交互式 HTML 报告（必达效果）。** 跑 `python -I scripts/prof_report/make_html.py <kernel_details.csv> -o report.html --profile <name>`，产出 `prof_<tag>/`（含 `report.html`、`RESULT.md`、`data/`、`cmd/`），整目录放进当前基线目录的 `prof/`。当前基线是版本最大、报告判定为“有效”的基线目录，首次是 `exps/exp-base/`，重测后是 `exp-base-vN` 或 `exp-base-rN`。报告必须包含：
    - Prefill / Decode step wall 与 kernel busy 卡片；
    - 读表方式说明；
    - 层内构成水平堆叠色条（按功能块着色、悬停看耗时占比）；

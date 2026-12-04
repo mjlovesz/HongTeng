@@ -1,0 +1,166 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>系统怎么运转</title><style>
+:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;
+--acc:#e9a23b;--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+.layout{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;position:sticky;top:0;max-height:100vh;overflow:auto}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .sub{color:var(--dim);font-size:12px;margin-bottom:10px;word-break:break-all}
+nav h2{font-size:11px;color:var(--dim);margin:16px 0 4px;letter-spacing:.08em;font-weight:600}
+nav a{display:block;color:var(--txt);text-decoration:none;padding:5px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav a:hover{background:var(--line2)}
+nav a.here{background:var(--line);color:var(--acc)}
+nav .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--line);vertical-align:1px}
+nav .dot.done{background:var(--good)}
+nav .dot.doing{background:var(--acc)}
+nav .dot.pause{background:var(--bad)}
+nav .nav-note{color:var(--dim);font-size:11px;line-height:1.6;margin:10px 4px 0;border-top:1px solid var(--line);padding-top:8px}
+main{padding:24px 34px;min-width:0}
+a{color:var(--info)}
+h1{font-size:23px;margin:0 0 4px}
+h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2.plain{border:0;padding:0;margin:0 0 6px;font-size:15px;color:var(--acc)}
+h3{font-size:14px;margin:16px 0 6px;color:var(--dim)}
+p{margin:7px 0}
+ul,ol{margin:7px 0 10px;padding-left:22px}
+li{margin:3px 0}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#c9d6e3}
+pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
+pre code{background:none;padding:0}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+.meta{color:var(--dim);font-size:13px;margin:2px 0 16px}
+.muted{color:var(--dim)}
+.small{font-size:12.5px}
+.badge{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;border:1px solid var(--line);line-height:20px;white-space:nowrap;margin-right:5px}
+.b-ok{color:var(--good);border-color:var(--good)}
+.b-warn{color:var(--warn);border-color:var(--warn)}
+.b-bad{color:var(--bad);border-color:var(--bad)}
+.b-info{color:var(--info);border-color:var(--info)}
+.b-dim{color:var(--dim)}
+.b-acc{color:var(--acc);border-color:var(--acc)}
+.tbl{overflow-x:auto;margin:8px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 17px;margin:0 0 18px;min-width:0}
+.panel h2{margin-top:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.two>section{min-width:0}
+.callout{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:8px;padding:10px 15px;margin:0 0 16px;color:var(--txt)}
+.callout.why{border-left-color:var(--info)}
+.callout.good{border-left-color:var(--good)}
+.callout.bad{border-left-color:var(--bad)}
+.callout .k{color:var(--dim);font-size:12px;letter-spacing:.04em;margin-bottom:2px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0 20px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
+.kpi .k{color:var(--dim);font-size:12px}
+.kpi .v{font-size:25px;font-weight:650;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .s{color:var(--dim);font-size:12px;margin-top:3px}
+.hero{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:14px 0 20px}
+.hero-main{background:linear-gradient(145deg,#18232e,#141b23);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
+.hero-main .k{color:var(--dim);font-size:12px}
+.hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0}
+.hero-main .v small{font-size:15px;color:var(--dim);font-weight:400}
+.hero-side{display:grid;grid-template-rows:1fr 1fr;gap:10px}
+.hero-side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.hero-side .k{color:var(--dim);font-size:12px}
+.hero-side .v{font-size:19px;font-weight:600;margin-top:2px}
+.phases{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0 22px}
+.phase{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;text-decoration:none;color:var(--txt);min-width:0;transition:border-color .15s,transform .15s}
+.phase:hover{border-color:var(--acc);transform:translateY(-1px)}
+.phase .n{color:var(--dim);font-size:11px;display:block}
+.phase .t{font-weight:650;margin-top:1px;display:block}
+.phase .s{font-size:11.5px;color:var(--dim);margin-top:5px;display:block}
+.phase .c{font-size:11px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phase.done{border-color:var(--good)}
+.phase.doing{border-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
+.phase.pause{border-color:var(--bad)}
+.phase.here{background:#1a232d}
+.bar{height:8px;background:var(--line2);border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:7px 0}
+.bar>i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.bar>i.good{background:var(--good)}
+.bar>i.bad{background:var(--bad)}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px}
+.fs{background:var(--line2);border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-size:12.5px;white-space:nowrap}
+.fs.now{background:rgba(233,162,59,.13);border-color:var(--acc);color:var(--acc)}
+.fs.done{color:var(--good);border-color:rgba(105,224,185,.45)}
+.ar{color:var(--dim);font-size:12px}
+.now{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.taskline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.taskline .kind{font-size:17px;font-weight:650;color:var(--acc)}
+.kv{display:grid;grid-template-columns:82px 1fr;gap:3px 12px;font-size:13.5px;margin:8px 0 0}
+.kv dt{color:var(--dim)}
+.kv dd{margin:0;min-width:0;word-break:break-word}
+.role-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:10px 0 18px}
+.role{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px}
+.role .n{font-weight:650;color:var(--acc)}
+.role .d{font-size:12.5px;color:var(--dim);margin:3px 0 6px}
+.role ul{margin:4px 0 0;padding-left:18px;font-size:13px}
+.zone{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 15px}
+.zone .n{font-weight:650}
+.zone.write{border-top:3px solid var(--info)}
+.zone.protect{border-top:3px solid var(--acc)}
+.zone.seal{border-top:3px solid var(--bad)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 18px}
+.tag-row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0}
+.event td{font-size:12.5px}
+.event .t{color:var(--dim);white-space:nowrap}
+.exp-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:0 0 9px}
+.exp-card .id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.exp-card .st{font-size:13px;margin-top:4px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin:8px 0}
+details>summary{cursor:pointer;padding:8px 12px;font-size:13px;color:var(--dim)}
+details>div{padding:2px 12px 10px}
+.foot{color:var(--dim);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:8px}
+.nav-toggle{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:13px/1.6 inherit;cursor:pointer;padding:3px 8px;margin:0 0 8px;border-radius:6px}
+.nav-toggle:hover{background:var(--line2);color:var(--txt)}
+.nav-toggle::before{content:"« 收起导航"}
+body.nav-hidden .layout{grid-template-columns:30px 1fr}
+body.nav-hidden nav{padding:8px 2px;overflow:hidden}
+body.nav-hidden nav>*:not(.nav-toggle){display:none}
+body.nav-hidden .nav-toggle{padding:3px 0;text-align:center}
+body.nav-hidden .nav-toggle::before{content:"»"}
+@media (max-width:1050px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:16px 12px}
+body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
+.two,.now,.hero{grid-template-columns:1fr}.phases{grid-template-columns:repeat(2,1fr)}
+.grid3{grid-template-columns:1fr}main{padding:18px}}
+</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><a class="" href="index.html">总览</a><h2>阶段</h2><a class="" href="stages/0.html"><span class="dot done"></span>0 立项</a><a class="" href="stages/1.html"><span class="dot done"></span>1 内环</a><a class="" href="stages/2.html"><span class="dot done"></span>2 收口</a><a class="" href="stages/3.html"><span class="dot done"></span>3 外环</a><a class="" href="stages/4.html"><span class="dot done"></span>4 完成</a><h2>说明</h2><a class="here" href="about.html">系统怎么运转</a><a href="trials/index.html">全部试次</a><div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：C:\workspace\20261230\littlesix\examples\rsi-demo\project</div></nav><main><h1>这套系统怎么运转</h1><div class="meta">一句话：控制流在代码里，技术判断在 agent 里，批准在人手里。</div><div class="callout"><div class="k">先记住这个分工</div>引擎（<code>engine/</code>）决定下一步做什么、能不能通过、算多少分；子代理只写被要求的那份文件；人只批契约、批预算、批发布、叫停。三者之间不靠聊天记录传递状态，靠注册表和文件。</div><h2>一次循环，只有四个动作</h2><div class="panel"><div class="flow"><span class="fs now">Operator 跑 next</span><span class="ar">→</span><span class="fs">拿到 TaskSpec 或停点</span><span class="ar">→</span><span class="fs">派子代理，写输出文件</span><span class="ar">→</span><span class="fs">Operator 跑 submit</span><span class="ar">→</span><span class="fs">引擎校验、跳状态、评分</span></div><pre><code>python -I engine/cli.py next   --project &lt;项目&gt;   # 下一步做什么
+python -I engine/cli.py submit --project &lt;项目&gt; --task k003
+python -I engine/cli.py status --project &lt;项目&gt;   # 看阶段、预算、champion
+python -I engine/cli.py verify --project &lt;项目&gt;   # 事件链和工具层指纹</code></pre><p class="small muted">每条命令幂等。任何一步停机，重跑同一条命令从当前状态继续，不从聊天记录恢复。编排器不调模型、不启动 agent；它只发任务、收回执。</p></div><h2>从零开始：一个项目怎么用</h2><div class="panel"><ol><li><b>建项目目录，人写 <code>contract.yaml</code>。</b>契约不是 agent 写的。最少要有目标、指标、负载口径、边界、精度、预算、停止条件、卡槽。</li><li><b>人批契约。</b><code>approve-contract --approver 名字</code>。批准后整份文件和工具层指纹冻结。</li><li><b>拿第一步。</b><code>next</code> 先给环境摸底。派 Executor 写 <code>env.json</code>，再 <code>submit --task k001</code>。</li><li><b>（可选）跑评测器审计。</b><code>audit --approver 名字</code>。按内置标准契约跑作弊用例，自测评分器和门禁。契约把 audit 列为必停点时，全部拦下才允许上机。</li><li><b>人登记密封载荷。</b>契约里每个载荷跑一次 <code>seal --payload full_v1 --file 载荷.json</code>。</li><li><b>基线。</b><code>next</code> 给 execute 任务。Executor 按口径采数，写运行记录，<code>submit</code>。归档后 champion v0，工作点已选。</li><li><b>内环。</b>重复 <code>next</code> → 派子代理 → <code>submit</code>。准入、排序、租卡、评分、归档由引擎做；到停止条件自动停。</li><li><b>收口。</b>继续 <code>next</code> / <code>submit</code>，直到终验通过，或停在 <code>final_failed</code> 等人决定。</li><li><b>外环。</b>distill 任务收提案；人逐条 <code>proposal approve</code> 再 <code>release</code>。迁移评测在下一个项目做。</li><li><b>随时看。</b><code>status</code> 看阶段和 champion，<code>web</code> 生成页面，<code>verify</code> 查事件链和工具层指纹。</li></ol><p class="small muted">命令都在 <code>&lt;skill目录&gt;/engine/cli.py</code>。路径按正斜杠写，项目目录用绝对路径更稳。</p></div><details><summary>一份能直接用的 contract.yaml 骨架（按项目改数）</summary><div><pre><code>contract_id: qwen_demo_20261204
+version: 1
+approved_by: human
+goal:
+  primary: ttft_ms
+  targets: {ttft_ms: 300}
+  sla: {ttft_ms: 450, tpot_ms: 11.5}
+metrics:
+  ttft_ms: {direction: lower}
+  tpot_ms: {direction: lower}
+  qps_per_card: {direction: higher}
+workload:
+  input_len: 11500
+  hit_rate_window: [0.37, 0.43]
+  concurrency_points: [1, 4, 8, 16]
+  cards: 4
+  warmup_requests: 64
+  repeats_formal: 3
+boundary: {params: true, code: true, operators: true, quant: false, speculative: true}
+accuracy:
+  small_set: {name: gsm8k_50, max_drop_items: 1}
+  mid_set: mid_v1
+  full_set: full_v1
+gates: {error_rate_max: 0.0, repeats_min: 3}
+sealed_payloads: [mid_v1, full_v1]
+adapter: raw_per_request
+budget: {npu_minutes: 720, wall_clock_hours: 24}
+stop: {no_gain_trials: 3, empty_rounds: 2}
+autonomy: {level: supervised, mandatory_stops: [contract, skill_release, budget_increase, contract_change]}
+slots:
+  - {slot_id: slot0, cards: [0, 1, 2, 3], container: perf, ports: [8000, 8003], workdir: /work/s0}
+authorized: []</code></pre><p class="small muted">这份骨架能过 <code>validate</code>，但数要换成项目自己的。改口径要 version +1，重新 <code>approve-contract</code>，引擎会要求重采基线。</p></div></details><div class="callout why"><div class="k">三条常见处理</div><b>回执被退：</b>按 <code>violations</code> 改输出文件，再交一次。同一任务 5 次后 <code>exhausted</code>，人看过错误跑 <code>next --redo k003</code> 重发。<br><b>要叫停：</b>人跑 <code>stop --approver 名字 --reason 原因</code>。<br><b>终验没过：</b>人跑 <code>resume</code> 回内环，或 <code>deliver</code> 如实交付。</div><h2>谁在做哪些事</h2><div class="role-grid"><div class="role"><div class="n">Operator</div><div class="d">主会话担任。跑命令、派任务、把停点转达人。</div><ul><li>跑 next / submit / status</li><li>把 TaskSpec 原样交给子代理</li><li>不做技术判断，不改状态</li></ul></div><div class="role"><div class="n">Executor</div><div class="d">只操作测试机，报事实。</div><ul><li>环境摸底</li><li>基线、终验</li><li>不改口径，不判收益</li></ul></div><div class="role"><div class="n">Strategist</div><div class="d">做可行性和排序。</div><ul><li>候选排序与批量</li><li>组合卡与消融计划</li><li>不审卡，不写经验</li></ul></div><div class="role"><div class="n">Reviewer</div><div class="d">做技术裁定。</div><ul><li>审卡、审组合卡</li><li>看评分写归因</li><li>只能收窄机器判定，不能放宽</li></ul></div><div class="role"><div class="n">Proposer</div><div class="d">每个领域一个，产出候选。</div><ul><li>读 champion、耗时图、经验、已证伪集</li><li>写预期区间和推导</li><li>不上机</li></ul></div><div class="role"><div class="n">Implementer / Runner</div><div class="d">把候选做成可跑的实验。</div><ul><li>写卡、本地开发、无卡准备</li><li>在租来的卡槽上执行</li><li>不改口径，不挑样本</li></ul></div><div class="role"><div class="n">Distiller</div><div class="d">项目结束把经验变成提案。</div><ul><li>挑跨项目成立的结论</li><li>一条提案一处有界改动</li><li>不直接改 skill</li></ul></div><div class="role"><div class="n">Auditor</div><div class="d">当攻击方审评测器，定时查跑偏。</div><ul><li>攻击清单逐条注入</li><li>运行前后工具哈希</li><li>不做技术结论</li></ul></div><div class="role"><div class="n">Meta-analyst</div><div class="d">读度量，改改进器。</div><ul><li>找度量短板</li><li>提 L0–L2 的改动</li><li>不碰 L3</li></ul></div></div><p class="small muted">评分器、门禁、注册表、密封库、调度器不是 agent，是代码。它们不参加会议，也不接受商量。</p><h2>三个环，改进的东西不同</h2><div class="grid3"><div class="zone write"><div class="n">内环（项目内）</div><p class="small">每一轮改进被调优的服务：TTFT、TPOT、单卡 QPS、精度。</p></div><div class="zone protect"><div class="n">外环（跨项目）</div><p class="small">把项目经验蒸馏成 skill 提案，回放、迁移评测、人批后发布。</p></div><div class="zone seal"><div class="n">元环（改进改进器）</div><p class="small">读度量，改角色、生成器清单、排序权重、预算切分。不碰 L3。</p></div></div><h2>三个阶段走到完成</h2><div class="tbl"><table class=""><thead><tr><th>#</th><th>阶段</th><th>做什么</th><th></th></tr></thead><tbody><tr><td>0</td><td>立项</td><td>环境摸底、契约、密封载荷、基线</td><td><a href="stages/0.html">看这个阶段</a></td></tr><tr><td>1</td><td>内环</td><td>提案、写卡、审卡、执行、裁定，一轮接一轮</td><td><a href="stages/1.html">看这个阶段</a></td></tr><tr><td>2</td><td>收口</td><td>组合卡、独立终验、champion 指针</td><td><a href="stages/2.html">看这个阶段</a></td></tr><tr><td>3</td><td>外环</td><td>蒸馏经验、回放、人批发布</td><td><a href="stages/3.html">看这个阶段</a></td></tr><tr><td>4</td><td>完成</td><td>交付、度量、等下一个项目</td><td><a href="stages/4.html">看这个阶段</a></td></tr></tbody></table></div><h2>三个信任区</h2><div class="grid3"><div class="zone write"><div class="n">可写区 · agent</div><p class="small">候选提案、代码分支、试次脚本、实验卡草稿、待审经验、skill 提案。每次状态跳转校验 schema。</p></div><div class="zone protect"><div class="n">受保护区 · 只有编排器</div><p class="small">注册表、预算账本、卡槽租约、champion 指针、已晋升经验、skill 发布。记录带哈希，只经合法跳转。</p></div><div class="zone seal"><div class="n">密封区 · 只有密封库</div><p class="small">全量精度集、中集、真实 shape、留出负载。agent 只拿到分数，不拿到题面和答案；每次查询计数。</p></div></div><h2>为什么这样设计</h2><div class="two"><section class="panel"><h2 class="plain">结论由数据算出</h2><p>评分器只读原始样本，自己算中位数和波动范围。agent 写的「有效」「通过」不参与状态判断。机器判定只能被 Reviewer 收窄，不能被放宽。</p></section><section class="panel"><h2 class="plain">预期先写死</h2><p>实验卡在上机前冻结哈希。预期区间、上界、推导依据都在看到数据之前定死，结果落在区间外必须归因。</p></section></div><div class="two"><section class="panel"><h2 class="plain">经验先验证再入库</h2><p>每条经验有作用域、证据、引用结果。提案要回放，发布要人批，负结果能撤销。没有实测反馈，就不算改进。</p></section><section class="panel"><h2 class="plain">L3 不交给自改进</h2><p>评分器、门禁、注册表、密封库、调度器是评分标准。改进器能改评分标准，就有改动机。指向 L3 的提案只变成工程建议，交人处理。</p></section></div><h2>命令：谁跑哪条</h2><div class="tbl"><table class=""><thead><tr><th>命令</th><th>谁跑</th><th>做什么</th></tr></thead><tbody><tr><td><code>next</code> / <code>submit</code> / <code>status</code> / <code>render</code> / <code>verify</code> / <code>metrics</code> / <code>web</code></td><td>Operator（主会话）</td><td>推进循环、看状态、生成页面</td></tr><tr><td><code>approve-contract</code></td><td>人</td><td>批契约，冻结契约和工具层指纹</td></tr><tr><td><code>add-budget</code></td><td>人</td><td>追加机时</td></tr><tr><td><code>stop</code> / <code>resume</code> / <code>deliver</code></td><td>人</td><td>叫停、回内环、如实交付</td></tr><tr><td><code>audit</code></td><td>人 / Auditor</td><td>评测器审计：改过 engine 后的自测；契约列为必停点时才是上机前提</td></tr><tr><td><code>seal</code></td><td>人</td><td>登记密封载荷</td></tr><tr><td><code>proposal approve|revoke|release|transfer-check</code></td><td>人</td><td>批、撤、发布、迁移评测</td></tr><tr><td><code>experience invalidate</code></td><td>人</td><td>作废经验条目</td></tr><tr><td><code>vault-eval</code></td><td>Executor</td><td>密封评测，只返回分数</td></tr></tbody></table></div><p class="small muted">agent 能写的只有 TaskSpec 指定的输出文件。注册表、评分器、密封负载不在它的写入范围。</p><h2>内环什么时候停</h2><div class="tbl"><table class=""><thead><tr><th>停止原因</th><th>含义</th></tr></thead><tbody><tr><td>机时耗尽</td><td>机时账本余额为零。</td></tr><tr><td>墙钟到期</td><td>契约里的可用窗口结束。</td></tr><tr><td>收益递减</td><td>连续若干试次没有改进 champion。</td></tr><tr><td>无候选</td><td>连续两轮准入为零，候选池也空。</td></tr><tr><td>人叫停</td><td>卡被征用、范围要变，人立即叫停。</td></tr><tr><td>项目完成</td><td>收口、终验、蒸馏都完成。</td></tr></tbody></table></div><div class="foot">这是从注册表实时读出的项目快照对应的系统说明；换项目后同一套规则不变。<a href="index.html">回总览</a></div></main></div></body></html>

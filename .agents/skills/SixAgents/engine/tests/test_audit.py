@@ -7,6 +7,7 @@ import os
 import unittest
 
 from engine import audit
+from engine import common
 from engine import flow
 from engine.tests.helper import EnvCase
 
@@ -46,18 +47,33 @@ class AuditNamesTest(unittest.TestCase):
         self.assertGreaterEqual(len(names), 25)
 
 
-@unittest.skipUnless(os.environ.get("SIXAGENTS_SLOW"), "设 SIXAGENTS_SLOW=1 才跑完整审计命令（约 70 秒）")
+@unittest.skipUnless(os.environ.get("SIXAGENTS_SLOW"), "设 SIXAGENTS_SLOW=1 才跑完整审计命令（每个约 50 秒）")
 class AuditCommandTest(EnvCase):
-    def test_run_passes_and_is_recorded(self):
-        self.ctx.self_test = False
-        n = flow.next_task(self.ctx)
-        self.assertEqual((n["kind"], n["reason"]), ("stop", "audit_required"))
-        rep = audit.run(self.ctx, "auditor")
+    def test_run_passes_on_a_contract_that_is_not_the_standard_one(self):
+        """项目契约的口径和内置示例不一样，审计照样能过：它固定按内置标准契约跑，审的是评分器和门禁。"""
+        base = audit.F.base_contract()
+        ctx = self.project("odd", audit.F.base_contract(
+            goal={"primary": "qps_per_card", "sla": {"ttft_ms": 450}, "targets": {"qps_per_card": 0.25}},
+            workload=dict(base["workload"], input_len=2048, repeats_formal=6)))
+        ctx.load_contract()
+        rep = audit.run(ctx, "auditor")
         self.assertTrue(rep["passed"], rep.get("failures"))
-        self.assertEqual((rep["n_attacks"], rep["harness"]), (len(audit.ATTACKS), self.ctx.harness))
-        row = self.reg.one("SELECT passed, harness_sha256 FROM audits")
-        self.assertEqual((row["passed"], row["harness_sha256"]), (1, self.ctx.harness))
-        self.assertEqual(flow.next_task(self.ctx)["kind"], "propose")
+        self.assertEqual((rep["n_attacks"], rep["contract"], rep["harness"]),
+                         (len(audit.ATTACKS), "standard", ctx.harness))
+        self.assertTrue(any("内置标准契约" in w for w in rep["warnings"]), rep["warnings"])
+        row = ctx.reg.one("SELECT passed, harness_sha256 FROM audits")
+        self.assertEqual((row["passed"], row["harness_sha256"]), (1, ctx.harness))
+
+    def test_passed_audit_lifts_the_stop_for_a_project_that_requires_it(self):
+        """契约把 audit 列为必停点：审计通过之前不能上机，通过之后放行。"""
+        ctx = self.project("strict", audit.F.base_contract(
+            autonomy={"level": "supervised", "mandatory_stops": ["contract", "audit"]}))
+        ctx.self_test = False
+        ctx.load_contract()
+        self.assertFalse(common.audit_ok(ctx))
+        rep = audit.run(ctx, "auditor")
+        self.assertTrue(rep["passed"], rep.get("failures"))
+        self.assertTrue(common.audit_ok(ctx))
 
     def test_legacy_contract_needs_human_opt_in(self):
         ctx = self.project("legacy", audit.F.base_contract(adapter="legacy_metrics"))

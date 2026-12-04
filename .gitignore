@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+/tasks/
+/projects/
+/.workbuddy/
+library.db*

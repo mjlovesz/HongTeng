@@ -1,0 +1,46 @@
+[
+  {
+    "generator": "operators",
+    "title": "只融合 RMSNorm 算子",
+    "mechanism_key": "operators.fuse_rmsnorm",
+    "params_key": "fuse=rmsnorm",
+    "assumption_keys": [
+      "decode_bound"
+    ],
+    "expected": {
+      "ttft_ms": {
+        "baseline": 334.9,
+        "range": [
+          300,
+          310
+        ],
+        "upper": 305,
+        "basis": "算子耗时下界推算"
+      },
+      "tpot_ms": {
+        "range": [
+          10.8,
+          12.0
+        ],
+        "basis": "基线波动"
+      }
+    },
+    "confidence": 0.7,
+    "cost_tier": "high",
+    "changes": {
+      "types": [
+        "params"
+      ],
+      "files": [],
+      "keys": [
+        "graph_mode"
+      ]
+    },
+    "numerics_changed": false,
+    "risk": [
+      "捕获失败"
+    ],
+    "budget_npu_minutes": 30,
+    "evidence": []
+  }
+]
