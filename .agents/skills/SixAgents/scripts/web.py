@@ -39,15 +39,15 @@ STAGE_DESC = {
     1: "基线实测数据、逐轮数据、波动范围，以及 device 和 host 两种 prof。",
     2: "模型结构与 prof 耗时分析、各方向分析报告、SE 点评与实验计划。",
     3: "各独立实验的指标对比、实验卡与实验报告、经验条目。",
-    4: "调优方案与验收报告。",
+    4: "调优方案、最终实验与验收报告。",
     5: "最终报告与交接文档。",
 }
 STAGE_EXPECT = {
     0: "reports/需求确认单.md",
-    1: "exps/exp-base/RESULT.md",
+    1: "当前基线目录的 RESULT.md（首次是 exps/exp-base/，重测后是 exps/exp-base-vN/）",
     2: "reports/模型结构报告.md、各 FO 的 reports/分析报告_<FO>.md、reports/SE点评与实验计划.md",
     3: "exps/expN_YYYYMMDD_主题/ 下的 EXP.md 与 RESULT.md",
-    4: "reports/调优方案.md、reports/验收报告.md",
+    4: "reports/调优方案.md、exps/exp-final/、reports/验收报告.md",
     5: "reports/最终报告.md、HANDOVER.md",
 }
 
@@ -159,11 +159,18 @@ def strip_comments(text):
 
 
 def is_scaffold(text, title=""):
-    """文档是否还是未填的模板脚手架：标题是尖括号占位，或正文留着模板提示句。注释里的说明不算。"""
+    """文档是否还是未填的模板脚手架：标题是尖括号占位，或正文留着模板提示句或尖括号占位符。注释里的说明不算。"""
     if title and ("<" in title or "一句话标题" in title):
         return True
     t = strip_comments(text)
-    return any(m in t for m in SCAFFOLD_MARKERS)
+    if any(m in t for m in SCAFFOLD_MARKERS):
+        return True
+    # 正文里残留的尖括号占位（如“<改哪里，做什么>”“<做了什么实验，提升了多少>”）。交付前必须替换。
+    for m in re.finditer(r"<([^<>\n]{1,60})>", t):
+        inner = m.group(1)
+        if re.search(r"[\u4e00-\u9fff]", inner) or re.fullmatch(r"[A-Za-z_ /,.，、:：0-9%-]+", inner):
+            return True
+    return False
 
 
 def clean_title(title, fallback):
@@ -216,6 +223,16 @@ def repro_count(text):
         if re.search(r"\[[xX]\]", r[-1]):
             done += 1
     return (done, total) if total else None
+
+
+def row_value(text, label):
+    """正文所有表格里，第一列等于 label 的那一行，返回它的第二列。没填或还是尖括号占位符时返回空串。"""
+    for _, rows in parse_tables(strip_comments(text or "").splitlines()):
+        for r in rows:
+            if r and r[0].strip() == label:
+                v = r[1].strip() if len(r) > 1 else ""
+                return "" if ("<" in v or not v) else v
+    return ""
 
 
 # ---------- Markdown 转网页 ----------
@@ -399,17 +416,49 @@ def pct(a, b):
 
 
 def badge(t):
-    ok = {"完成", "通过", "有效", "采纳", "一致", "达标", "达成"}
-    warn = {"进行中", "待审", "草稿", "未归因", "未验证", "待定", "退回", "暂停", "实践问题", "未达成", "待填"}
-    bad = {"作废", "无效", "不通过", "不采纳"}
-    info = {"理论问题"}
+    ok = {"完成", "通过", "有效", "采纳", "一致", "达标", "达成", "已出结果"}
+    warn = {"进行中", "待审", "草稿", "未归因", "未验证", "待定", "退回", "暂停", "实践问题", "未达成", "待填",
+            "上机中", "卡待审", "本轮关闭", "延期", "中止"}
+    bad = {"作废", "无效", "不通过", "不采纳", "永久关闭"}
+    info = {"理论问题", "待上机"}
     cls = "b-ok" if t in ok else "b-warn" if t in warn else "b-bad" if t in bad else "b-info" if t in info else "b-dim"
     return '<span class="badge %s">%s</span>' % (cls, esc(t) if t else "未填")
 
 
+def prio_rank(s):
+    """解析优先级排序键，支持 P0/P1/P2、高/中/低、1/2/3。数字越小越优先。"""
+    t = (s or "").strip()
+    if not t or t in ("—", "-"):
+        return (99, 999)
+    mp = re.search(r"P\s*(\d+)", t, re.I)
+    if mp:
+        return (0, int(mp.group(1)))
+    for k, word in enumerate(("高", "中", "低")):
+        if word in t:
+            return (0, k)
+    mn = re.match(r"^(\d+)$", t)
+    if mn:
+        return (1, int(mn.group(1)))
+    return (98, 999)
+
+
+def prio_badge(s):
+    t = (s or "").strip()
+    if not t or t in ("—", "-"):
+        return "<span class='muted'>—</span>"
+    grp, val = prio_rank(t)
+    if (grp == 0 and val == 0) or (grp == 1 and val == 1):
+        cls = "b-warn"
+    elif (grp == 0 and val == 1) or (grp == 1 and val == 2):
+        cls = "b-info"
+    else:
+        cls = "b-dim"
+    return '<span class="badge %s">%s</span>' % (cls, esc(t))
+
+
 def bar_chart(points, target=None, w=560, h=196):
-    """points: [(标签, 数值或 None, 是否基线)]。各实验相互独立，用柱状图对比，带目标虚线。"""
-    vals = [v for _, v, _ in points if v is not None]
+    """points: [(标签, 数值或 None, 是否基线[, 是否最终实验])]。各实验相互独立，用柱状图对比，带目标虚线。"""
+    vals = [pt[1] for pt in points if pt[1] is not None]
     if not vals:
         return '<div class="muted">没有数据</div>'
     extra = [target] if target is not None else []
@@ -438,14 +487,16 @@ def bar_chart(points, target=None, w=560, h=196):
         y = Y(v)
         o.append('<line x1="%d" x2="%d" y1="%.1f" y2="%.1f" stroke="var(--line)"/>' % (L, w - R, y, y))
         o.append('<text x="%d" y="%.1f" class="ax ax-y">%s</text>' % (L - 6, y + 4, fmt(v)))
-    for i, (lab, v, is_base) in enumerate(points):
+    for i, pt in enumerate(points):
+        lab, v, is_base = pt[:3]
+        is_final = len(pt) > 3 and pt[3]
         cx = L + slot * (i + 0.5)
         o.append('<text x="%.1f" y="%d" class="ax">%s</text>' % (cx, h - 12, esc(lab)))
         if v is not None:
             y = Y(v)
             bh = max(4.0, base_y - y)
             by = base_y - bh
-            fill = "var(--info)" if is_base else "var(--acc)"
+            fill = "var(--info)" if is_base else ("var(--good)" if is_final else "var(--acc)")
             o.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="4" fill="%s" fill-opacity="0.88"/>' % (cx - bw / 2, by, bw, bh, fill))
             o.append('<text x="%.1f" y="%.1f" class="val">%s</text>' % (cx, by - 6, fmt(v)))
     if target is not None:
@@ -462,6 +513,65 @@ def read(path):
     return path.read_text(encoding="utf-8", errors="replace")
 
 
+def human_size(n):
+    if n < 1024:
+        return "%d B" % n
+    if n < 1024 * 1024:
+        return "%.1f KB" % (n / 1024.0)
+    return "%.1f MB" % (n / 1024.0 / 1024.0)
+
+
+ART_TEXT_EXT = {".md", ".txt", ".sh", ".py", ".json", ".yaml", ".yml", ".ini", ".cfg", ".conf",
+                ".csv", ".patch", ".diff", ".log", ".toml"}
+ART_MAX_BYTES = 96 * 1024  # 单个文本文件内嵌预览的上限，超过只列文件名
+
+
+def artifact_html(exp_dir):
+    """把实验目录里的文件整理成一页产物清单：脚本、环境快照、prof、原始数据、日志。
+
+    文本文件直接内嵌预览（大的只列清单），二进制和大文件只列路径与大小。
+    """
+    files = []
+    for p in sorted(exp_dir.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(exp_dir).as_posix()
+        if rel in ("EXP.md", "RESULT.md") or p.name in (".gitkeep", ".DS_Store"):
+            continue  # 这两个已经在实验页上渲染；占位文件不列
+        files.append((rel, p, p.stat().st_size))
+    groups = [
+        ("cmd", "启动命令与脚本", lambda r: r.startswith("cmd/")),
+        ("prof", "Prof 数据与解析", lambda r: r.startswith(("prof/", "hostprof/"))),
+        ("data", "原始数据与结果", lambda r: r.startswith(("aiperf/", "result/"))),
+        ("parse", "解析中间产物", lambda r: r.startswith("parse/")),
+        ("log", "日志", lambda r: r.startswith("log/")),
+        ("other", "其他文件", lambda r: True),
+    ]
+    o = ['<p class="muted">目录：<code>%s</code>。文本文件直接在本页展开；大文件和二进制只列清单。</p>'
+         % esc(str(exp_dir))]
+    used = set()
+    for gid, title, pick in groups:
+        items = [(r, p, s) for r, p, s in files if r not in used and pick(r)]
+        if not items:
+            continue
+        o.append('<h2 id="%s">%s</h2>' % (gid, esc(title)))
+        if gid == "cmd":  # 启动命令、环境快照放最前，方便直接看
+            items.sort(key=lambda x: (0 if x[0].endswith("COMMANDS.md") else 1 if x[0].endswith("env_snapshot.txt") else 2, x[0]))
+        for rel, p, size in items:
+            used.add(rel)
+            anchor = "env" if rel == "cmd/env_snapshot.txt" else "f-" + re.sub(r"[^A-Za-z0-9]+", "-", rel).strip("-").lower()
+            ext = p.suffix.lower()
+            preview = ext in ART_TEXT_EXT and size <= ART_MAX_BYTES
+            o.append('<details class="art-file" id="%s"><summary><code>%s</code> <span class="muted">%s</span>%s</summary>'
+                     % (anchor, esc(rel), human_size(size), "" if preview else ' <span class="muted">· 太大或二进制，未内嵌</span>'))
+            if preview:
+                o.append("<pre>%s</pre>" % esc(read(p)))
+            o.append("</details>")
+    if not files:
+        o.append('<p class="muted">这个实验目录里还没有产物文件。</p>')
+    return "".join(o)
+
+
 def round_of(header, name=""):
     """取文档或实验的轮次号，默认 1。优先读头部“轮次”，其次读文件名 rN_ / -rN。"""
     v = header.get("轮次") if header else None
@@ -473,12 +583,95 @@ def round_of(header, name=""):
     return max(1, int(m.group(1))) if m else 1
 
 
+def is_final_dir(name):
+    """最终实验目录：exp-final，第 N 轮 exp-final-rN。"""
+    return bool(re.match(r"exp-final(?:-r\d+)?$", name))
+
+
+def base_version(name):
+    """基线目录的版本号：exp-base 是 1，同一轮重测的 exp-base-v2 和新一轮的 exp-base-r2 都是 2。不是基线目录返回 None。"""
+    m = re.match(r"exp-base(?:[-_](?:r|v)?(\d+))?$", name)
+    if not m:
+        return None
+    return int(m.group(1)) if m.group(1) else 1
+
+
+def verdict_text(e):
+    return str(e["header"].get("判定") or "").strip()
+
+
+def verdict_valid(e):
+    """判定以“有效”开头才算有效，后面可以跟说明（如“有效（数据门禁全过）”）。标了作废的不算。"""
+    return verdict_text(e).startswith("有效") and not e["voided"]
+
+
+def verdict_pending(e):
+    """判定还没出：空，或以“未验证”“待填”开头。"""
+    s = verdict_text(e)
+    return (not s) or s.startswith(("未验证", "待填"))
+
+
+def run_state(e):
+    """普通实验执行到哪一步。返回 (标签, 说明)。基线和最终实验另有判定，不走这里。
+
+    报告还是模板时，绝不把空模板当结果：明确说没上机、没结果。本轮关闭、延期这类没做成的，先看卡和报告里写的状态。
+    """
+    ab = e.get("abort") or {}
+    if ab:
+        return ab["state"], ab.get("reason") or "原因见实验页"
+    if not e["res"]:
+        return "未开始", "只有实验卡，还没上机"
+    if e["scaffold"]:
+        if e["minutes"]:
+            return "上机中", "已占卡 %s 分钟，报告还没填" % fmt(e["minutes"])
+        if str(e["card_header"].get("审核", e["header"].get("审核", ""))).strip().startswith("通过"):
+            return "待上机", "实验卡已过审，等卡槽上机"
+        return "卡待审", "实验卡还没过审"
+    return "已出结果", ""
+
+
+CLOSED_STATES = ("本轮关闭", "永久关闭", "延期", "中止")
+
+
+def abort_info(e):
+    """没做或中途停下的原因。状态写在卡或报告的头部，原因和重开条件写成一行一个字段。
+
+    返回 {} 或 {state, reason, reopen, evidence}。状态取值：本轮关闭、延期、永久关闭、中止。
+    """
+    card_state = str(e.get("card_header", {}).get("状态", "")).strip()
+    res_verdict = verdict_text(e)
+    state = next((s for s in CLOSED_STATES if card_state.startswith(s) or res_verdict.startswith(s)), "")
+    if not state:
+        return {}
+    texts = [t for t in (e["res"], e["exp"]) if t]
+    reason = reopen = evidence = ""
+    for t in texts:
+        reason = reason or labeled_line(t, "未执行原因") or labeled_line(t, "没做原因") or labeled_line(t, "中止原因")
+        reopen = reopen or labeled_line(t, "重开条件")
+        evidence = evidence or labeled_line(t, "证据")
+        if reason and reopen:
+            break
+    if not reason:
+        for t in texts:
+            sec = section(t, "未执行或中止") or section(t, "中止原因")
+            for l in sec.splitlines():
+                s = re.sub(r"^[-*+]\s*", "", l).strip()
+                if s and not s.startswith(("#", "|", "<!--")):
+                    reason = s
+                    break
+            if reason:
+                break
+    return {"state": state, "reason": reason, "reopen": reopen, "evidence": evidence}
+
+
 def exp_key(d):
-    if d.name == "exp-base":
-        return (0, 1, d.name)
-    mb = re.match(r"exp-base-r(\d+)$", d.name)
-    if mb:
-        return (0, int(mb.group(1)), d.name)
+    """实验目录的排序键：基线最前，编号实验居中，最终实验最后。"""
+    v = base_version(d.name)
+    if v is not None:
+        return (0, v, d.name)
+    mf = re.match(r"exp-final(?:-r(\d+))?$", d.name)
+    if mf:
+        return (2, int(mf.group(1) or 1), d.name)
     m = re.match(r"exp(\d+)", d.name)
     return (1, int(m.group(1)) if m else 10 ** 6, d.name)
 
@@ -532,8 +725,18 @@ def void_suffix(d):
     return stem.strip("_-").replace("_", "·")
 
 
+def canonical_baseline(project):
+    """项目卡“本轮对照”写明的基线目录名；口径重采后仍能指对基线。"""
+    p = project / "PROJECT.md"
+    if not p.exists():
+        return ""
+    m = re.search(r"本轮对照[)）]?[:：]\s*`?([A-Za-z0-9_\-]+)`?", read(p))
+    return m.group(1) if m else ""
+
+
 def load_exps(project, warnings):
     exps = []
+    canonical = canonical_baseline(project)
     root = project / "exps"
     if not root.is_dir():
         return exps
@@ -541,13 +744,14 @@ def load_exps(project, warnings):
         ep, rp = d / "EXP.md", d / "RESULT.md"
         if not ep.exists() and not rp.exists():
             continue
-        e = {"dir": d, "name": d.name, "exp": None, "res": None, "header": {}, "aim": "",
-             "verdict": "", "opinion": "", "scaffold": False}
+        e = {"dir": d, "name": d.name, "exp": None, "res": None, "header": {}, "card_header": {}, "aim": "",
+             "verdict": "", "opinion": "", "scaffold": False, "is_final": False}
         if ep.exists():
             e["exp"] = read(ep)
             h = parse_header(e["exp"])
             if not h:
                 warnings.append("实验卡没有头部注释：" + str(ep))
+            e["card_header"] = h
             e["header"].update(h)
         if rp.exists():
             e["res"] = read(rp)
@@ -557,14 +761,20 @@ def load_exps(project, warnings):
             for k in ("判定", "机时", "指标", "预期", "偏差归因", "状态", "轮次", "对照"):
                 if k in h:
                     e["header"][k] = h[k]
-        title = strip_prefix(h1(e["exp"] or ""), "实验卡：") or strip_prefix(h1(e["res"] or ""), "实验报告：")
+        title = (strip_prefix(h1(e["exp"] or ""), "最终实验卡：", "实验卡：")
+                 or strip_prefix(h1(e["res"] or ""), "最终实验报告：", "实验报告："))
         e["title"] = clean_title(title, d.name)
-        e["is_base"] = d.name == "exp-base" or bool(re.match(r"exp-base-r\d+$", d.name))
+        e["is_final"] = is_final_dir(d.name)
+        e["base_version"] = base_version(d.name)
+        e["is_baseline"] = e["base_version"] is not None  # 基线目录：exp-base、exp-base-vN、exp-base-rN
+        e["voided"] = any("作废" in str(e["header"].get(k, "")) for k in ("判定", "状态"))
         e["round"] = round_of(e["header"], d.name)
-        e["baseline"] = e["header"].get("对照") or ("基线不适用" if e["is_base"] else "exp-base")
         e["aim"] = labeled_line(e["exp"], "要回答的问题")
+        if is_scaffold(e["aim"]):  # 模板里的占位提示不算目的
+            e["aim"] = ""
         e["verdict"], e["opinion"] = se_verdict(e["res"]) if e["res"] else ("", "")
         e["scaffold"] = is_scaffold(e["res"], title) if e["res"] else False
+        e["abort"] = abort_info(e) if not e["is_baseline"] and not e["is_final"] else {}
         def header_json(key):
             raw = (e["header"].get(key) or "").strip()
             if not raw:
@@ -585,6 +795,53 @@ def load_exps(project, warnings):
         e["repro"] = repro_count(e["res"]) if e["res"] else None
         e["extras"] = [(p, read(p)) for p in sorted(d.glob("*.md")) if p.name not in ("EXP.md", "RESULT.md")]
         exps.append(e)
+    # 当前基线只有一个：版本最大、报告判定为“有效”的基线目录。新基线一过门禁，界面就换成它，不依赖谁记得改项目卡。
+    # 没有任何有效基线时（刚开工，或全被作废），退回项目卡“本轮对照”所指的基线目录，再退回 exp-base。
+    # 其余基线目录不算实验：不画柱子、不进实验详情，只在阶段 1 和导航里带“历史基线”或“重测中”字样出现。
+    base_cands = [e for e in exps if e["is_baseline"]]
+    valid = [e for e in base_cands if verdict_valid(e)]
+    active = max(valid, key=lambda e: e["base_version"]) if valid else None
+    if active is None:
+        active = (next((e for e in base_cands if e["name"] == canonical), None)
+                  or next((e for e in base_cands if e["name"] == "exp-base"), None)
+                  or (base_cands[0] if base_cands else None))
+    base_names = {e["name"] for e in base_cands}
+    if canonical and not any(e["name"] == canonical for e in exps):
+        warnings.append("项目卡“本轮对照”写的是 %s，但 exps/ 下没有这个目录。" % canonical)
+    elif canonical in base_names and active is not None and canonical != active["name"]:
+        warnings.append("基线已更新：页面按当前基线 %s 显示，项目卡“本轮对照”还写着 %s。请改项目卡，并把目标表的基线列换成新基线的数。"
+                        % (active["name"], canonical))
+    if active is not None and active["voided"]:
+        warnings.append("当前基线 %s 已标作废，而且没有别的有效基线。请让测试重采基线。" % active["name"])
+    base_name = active["name"] if active else "exp-base"
+    for e in exps:
+        e["is_base"] = e is active
+        ref = e["header"].get("对照")
+        if not ref and not e["is_baseline"]:
+            # 报告头部没写“对照”：按同一轮里最早的基线算（没写对照的旧报告都是对它测的），并提醒补上。
+            # 不能默认成当前基线，否则基线重测后这些实验会被悄悄换成按新基线比较。
+            same = [b for b in base_cands if b["round"] == e["round"]]
+            ref = min(same, key=lambda b: b["base_version"])["name"] if same else base_name
+            warnings.append("%s 的报告头部没写“对照”，相对基线先按 %s 算。请在头部补上“对照: <实际对照的目录名>”。" % (e["name"], ref))
+        e["baseline"] = ref or "基线不适用"
+    old_names = []
+    for e in base_cands:
+        if e is active:
+            continue
+        old_names.append(e["name"])
+        if verdict_valid(e) and active is not None:
+            warnings.append("基线已换成 %s：旧基线 %s 的 RESULT.md 头部请把“判定”改成“作废”，写明被谁替代、原因。"
+                            % (active["name"], e["name"]))
+    stale = [e["name"] for e in exps
+             if not e["is_baseline"] and not e["is_final"] and not e["voided"]
+             and any(e["baseline"].startswith(n) for n in old_names)
+             and not row_value(e["res"], "对照说明")]  # 报告里写了“对照说明”的，说明已经处理过
+    if stale:
+        warnings.append("这些实验对照的是旧基线（%s）：%s。口径没变就保留，并在报告里注明；口径变了要作废或重测。"
+                        % ("、".join(old_names), "、".join(stale)))
+    # 当前基线排最前，历史基线按版本从新到旧，其余按实验号
+    exps.sort(key=lambda e: (0 if e["is_base"] else 1 if e["is_baseline"] else 2,
+                             -e["base_version"] if e["is_baseline"] else 0, exp_key(e["dir"])))
     for k, e in enumerate(exps, 1):
         e["page"] = "exps/%02d.html" % k
     return exps
@@ -633,18 +890,22 @@ def derive_stages(project, docs, exps):
         return "未开始"
 
     def has_exp(base):
-        return any(e["is_base"] for e in exps) if base else any(not e["is_base"] for e in exps)
+        return any(e["is_base"] for e in exps) if base else any(not e["is_baseline"] and not e["is_final"] for e in exps)
 
     analysis_types = {"模型结构报告", "分析报告", "SE点评与实验计划"}
+    bl = [e for e in exps if e["is_baseline"]]
+    cur = next((e for e in bl if e["is_base"]), None)
+    redo = [e for e in bl if not e["is_base"] and not e["voided"] and verdict_pending(e)]
     derived = {
         0: state("需求确认单"),
-        1: ("完成" if any(e["is_base"] and e["header"].get("状态") == "完成" for e in exps)
-            else "进行中" if has_exp(True) else "未开始"),
+        1: ("完成" if cur is not None and cur["res"] and not cur.get("scaffold") and not verdict_pending(cur) and not redo
+            else "进行中" if bl else "未开始"),
         2: state("SE点评与实验计划") if state("SE点评与实验计划") != "未开始"
              else "进行中" if any(d["type"] in analysis_types for d in docs) else "未开始",
         3: ("完成" if state("调优方案") == "完成" else "进行中" if has_exp(False) else "未开始"),
         4: ("完成" if state("验收报告") == "完成" and state("调优方案") == "完成"
-            else "进行中" if state("调优方案") != "未开始" or state("验收报告") != "未开始" else "未开始"),
+            else "进行中" if (state("调优方案") != "未开始" or state("验收报告") != "未开始"
+                              or any(e["is_final"] for e in exps)) else "未开始"),
         5: state("最终报告"),
     }
     return derived
@@ -677,23 +938,35 @@ def load_plan(docs, exps):
             no = col(r, "编号", "#", "ID")
             if not no:
                 continue
-            mb = re.search(r"exp-?base(?:-r(\d+))?", no, re.I)
-            if mb:
-                key = "exp-base" + (("-r" + mb.group(1)) if mb.group(1) else "")
+            if re.search(r"exp-?final", no, re.I):
+                key = "exp-final"
             else:
-                mn = re.search(r"(\d+)", no)
-                if not mn:
-                    continue
-                key = "exp%d" % int(mn.group(1))
+                mb = re.search(r"exp-?base(?:-r(\d+))?", no, re.I)
+                if mb:
+                    key = "exp-base" + (("-r" + mb.group(1)) if mb.group(1) else "")
+                else:
+                    mn = re.search(r"(\d+)", no)
+                    if not mn:
+                        continue
+                    key = "exp%d" % int(mn.group(1))
             if key in seen:
                 continue
             seen.add(key)
             e = next((x for x in exps if x["name"].lower().startswith(key)), None)
+            sub = ""
             if e and e["res"] and not e.get("scaffold"):
                 verdict = e["header"].get("判定") or "未验证"
-                state = "完成" if verdict == "有效" else ("进行中" if verdict == "未验证" else verdict)
+                state = "进行中" if verdict_pending(e) else "完成"  # 判定出了就算做完，后面带说明的也算
             elif e:
-                verdict, state = "未出结果", "进行中"
+                label, _ = run_state(e)
+                sub = label
+                verdict = "未出结果"
+                if label in CLOSED_STATES:
+                    state = "本轮关闭"
+                elif label in ("卡待审", "待上机", "上机中"):
+                    state = "进行中"
+                else:
+                    state = "未开始"
             else:
                 verdict, state = "未开始", "未开始"
             est_raw = col(r, "预计机时")
@@ -707,10 +980,11 @@ def load_plan(docs, exps):
                          "est": num(est_raw), "est_raw": est_raw,
                          "prio": col(r, "优先级"),
                          "deps": col(r, "依赖", "前置", "并行"),
-                         "kind": col(r, "只改参数", "改动", "实验卡"),
-                         "exp": e, "state": state, "verdict": verdict,
+                         "kind": col(r, "改动代价", "代价", "只改参数", "改动", "实验卡"),
+                         "exp": e, "state": state, "verdict": verdict, "sub": sub,
                          "used": e["minutes"] if e else None})
-    rows.sort(key=lambda p: (0 if p["key"].startswith("exp-base") else 1,
+    rows.sort(key=lambda p: (2 if p["key"] == "exp-final" else 0 if p["key"].startswith("exp-base") else 1,
+                             prio_rank(p["prio"]),
                              int(re.sub(r"\D", "", p["key"]) or 0)))
     return doc, rows
 
@@ -758,7 +1032,7 @@ nav .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-right:4px;b
 nav .dot.done{background:var(--good)}
 nav .dot.doing{background:var(--acc)}
 nav .dot.pause{background:var(--bad)}
-main{padding:26px 36px;max-width:1200px;min-width:0}
+main{padding:26px 36px;min-width:0}
 a{color:var(--info)}
 h1{font-size:24px;margin:0 0 6px}
 h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -803,6 +1077,9 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .md-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .md-tab{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--txt);text-decoration:none}
 .md-tab:hover{border-color:var(--acc);color:var(--acc)}
+.art-file{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--panel)}
+.art-file summary{cursor:pointer;padding:8px 12px;font-size:13px}
+.art-file pre{margin:0;padding:12px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;overflow:auto;max-height:520px;white-space:pre-wrap;word-break:break-all}
 .md-pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 20px;min-width:0}
 .md-pane-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
 .md-pane-head .src{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim)}
@@ -883,21 +1160,35 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .exp-kv dt{color:var(--dim)}
 .exp-kv dd{margin:0}
 .exp-card .tbl{margin:8px 0 2px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
 .two>section{min-width:0}
-main.wide{max-width:1520px}
+.nav-toggle{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:13px/1.6 inherit;cursor:pointer;padding:3px 8px;margin:0 0 8px;border-radius:6px;white-space:nowrap;overflow:hidden}
+.nav-toggle:hover{background:var(--line2);color:var(--txt)}
+.nav-toggle::before{content:"« 收起导航"}
+body.nav-hidden .layout{grid-template-columns:30px 1fr}
+body.nav-hidden nav{padding:8px 2px;overflow:hidden}
+body.nav-hidden nav>*:not(.nav-toggle){display:none}
+body.nav-hidden .nav-toggle{padding:3px 0;text-align:center}
+body.nav-hidden .nav-toggle::before{content:"»"}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:18px 14px}
+body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
 .two{grid-template-columns:1fr}.pipe,.stagebar{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
 """
 
 
 def page(title, nav, body, css=CSS, extra_css="", wide=False):
+    """wide 参数已不再需要（所有页面都不限宽），保留只为兼容调用方。"""
     mcls = ' class="wide"' if wide else ""
+    toggle = ('<button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" '
+              'onclick="document.body.classList.toggle(\'nav-hidden\');'
+              'try{localStorage.setItem(\'six-nav\',document.body.classList.contains(\'nav-hidden\')?\'1\':\'0\')}catch(e){}"></button>')
+    restore = '<script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script>'
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>%s</title><style>%s\n%s</style></head><body>'
-            '<div class="layout"><nav>%s</nav><main%s>%s</main></div></body></html>'
-            % (esc(title), css, extra_css, nav, mcls, body))
+            '<title>%s</title><style>%s\n%s</style></head><body>%s'
+            '<div class="layout"><nav>%s%s</nav><main%s>%s</main></div></body></html>'
+            % (esc(title), css, extra_css, restore, toggle, nav, mcls, body))
 
 
 def load_prof_report(project, docs, out):
@@ -911,9 +1202,16 @@ def load_prof_report(project, docs, out):
                 cand = (project / m.group(1).strip()).resolve()
                 break
     if cand is None:
-        # 没有文档指向时，按基线目录从新到旧找，避免取到已作废的旧 prof
-        bases = sorted((p for p in project.glob("exps/exp-base*") if p.is_dir()), key=exp_key, reverse=True)
+        # 没有文档指向时，在基线目录里找 prof：和当前基线同一条规则，版本最大的有效基线优先，已作废的不取
+        bases = [p for p in project.glob("exps/exp-base*") if p.is_dir() and base_version(p.name) is not None]
+        bases.sort(key=lambda p: -(base_version(p.name) or 1))
         for b in bases:
+            rp = b / "RESULT.md"
+            if not rp.exists():
+                continue
+            h = parse_header(read(rp))
+            if "作废" in (str(h.get("判定", "")) + str(h.get("状态", ""))) or str(h.get("判定", "")).startswith("无效"):
+                continue
             hits = sorted(b.glob("prof/**/report.html"))
             if hits:
                 cand = hits[0].resolve()
@@ -991,7 +1289,41 @@ def main():
     prof = load_prof_report(project, docs, out)
     proj_text, metrics, declared, budget, used_declared = load_project_card(project, docs, exps)
     statuses = stage_statuses(declared, derive_stages(project, docs, exps))
+    first_base = next((e for e in exps if e["is_base"]), None)
+    if statuses.get(1) != "暂停" and any(
+            e["is_baseline"] and not e["is_base"] and not e["voided"] and verdict_pending(e)
+            and e["base_version"] > (first_base["base_version"] if first_base else 0) for e in exps):
+        statuses[1] = "进行中"  # 基线重测期间按进行中显示，项目卡里还写着“完成”也一样
     plan_doc, plan_rows = load_plan(docs, exps)
+    # 最终实验固定一行：没有就显示未开始，有目录后跟着真实进度走
+    finals = [e for e in exps if e["is_final"]]
+    final = finals[-1] if finals else None
+    acc_docs = [d for d in docs if d["type"] == "验收报告" and not d.get("voided")]
+    acc = acc_docs[0] if acc_docs else None  # docs 按轮次从新到旧排，取最新一轮
+    acc_verdict = str(acc["header"].get("判定") or "").strip() if acc else ""
+    acc_done = bool(acc) and acc["header"].get("状态") == "完成" and acc_verdict in ("通过", "不通过")
+    acc_ok = acc_done and acc_verdict == "通过"
+
+    def final_progress():
+        if not final:
+            return "未开始", "未开始"
+        measured = bool(final["res"]) and not final.get("scaffold") and (
+            verdict_valid(final) or verdict_text(final).startswith("通过"))
+        if measured and acc_done:
+            return "完成", "验收" + acc_verdict
+        if measured:
+            return "进行中", "待验收签字"
+        return "进行中", (final["header"].get("判定") or "未出结果") if final["res"] else "已建目录，报告未填"
+
+    fstate, fverdict = final_progress()
+    frow = next((p for p in plan_rows if p["key"] == "exp-final"), None)
+    if frow is None:
+        plan_rows.append({"no": "exp-final", "key": "exp-final", "fo": "测试", "change": "", "gain": "",
+                          "est": None, "est_raw": "", "prio": "—", "deps": "", "kind": "", "exp": final,
+                          "aim": "最终方案：采纳的改动合在一起，由测试独立验收", "state": fstate, "verdict": fverdict,
+                          "used": final["minutes"] if final else None})
+    else:
+        frow.update(exp=final, state=fstate, verdict=fverdict, used=final["minutes"] if final else None)
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     proj_title = strip_prefix(h1(proj_text), "") if proj_text else project.name
     pages = {d["src"].resolve(): d["page"] for d in docs}
@@ -1010,16 +1342,49 @@ def main():
         sv = ms.group(1).strip()
         if sv and not sv.startswith(("无", "<", "—", "-")):
             stop_point = sv
+    close_reason = ""  # 阶段为什么收口：机时用完、用户叫停、验收不达标等，写在项目卡里
+    mc = re.search(r"^收口原因[:：]\s*(.*)$", proj_text, re.M)
+    if mc:
+        cv = mc.group(1).strip()
+        if cv and not cv.startswith(("无", "<", "—", "-")):
+            close_reason = cv
     cur_round = 1
     mr = re.search(r"^当前轮次[:：]\s*(\d+)", proj_text, re.M)
     if mr:
         cur_round = max(1, int(mr.group(1)))
 
-    bases = [e for e in exps if e["is_base"]]
-    base = bases[-1] if bases else None
+    base = next((e for e in exps if e["is_base"]), None)  # 当前基线，最多一个
+    bases = [e for e in exps if e["is_baseline"]]  # 当前基线在前，历史基线按版本从新到旧
+    old_bases = [e for e in bases if not e["is_base"]]
+    base_name = base["name"] if base else "exp-base"
     exp_by_name = {e["name"]: e for e in exps}
+
+    def base_role(b):
+        """非当前基线的称呼：比当前基线新、判定还没出的（未验证），是“重测中”；判定出了但没被采用的，是“历史基线”。"""
+        if b["is_base"]:
+            return "当前基线"
+        newer = b["base_version"] > (base["base_version"] if base else 0)
+        if newer and not b["voided"] and verdict_pending(b):
+            return "重测中"
+        return "历史基线"
+
+    def base_note(b):
+        """历史基线的括注：比当前基线旧的是被替代，比当前基线新却没被采用的是未采用。"""
+        if b["is_base"]:
+            return ""
+        if b["base_version"] > (base["base_version"] if base else 0):
+            return "（未采用）"
+        return ("（已被 %s 替代）" % base["name"]) if base else ""
+
+    def find_exp(ref):
+        """按“对照”找实验：先按目录名精确匹配；对照文字以目录名开头的也算（如“exp1_20261203_mtp k=3”）。"""
+        if not ref:
+            return None
+        e = exp_by_name.get(ref)
+        return e if e is not None else next((x for x in exps if ref.startswith(x["name"])), None)
+
     base_metrics = base["metrics"] if base else {}
-    tuning_exps = [e for e in exps if not e["is_base"]]
+    tuning_exps = [e for e in exps if not e["is_baseline"] and not e["is_final"]]  # 阶段 3 的独立实验，不含基线和最终实验
     exp_doc = next((d for d in docs if d["type"] == "经验库"), None)
     used = sum(e["minutes"] for e in exps if e["minutes"] is not None)
     repro_open = [e for e in exps if e["repro"] and e["repro"][0] < e["repro"][1]]
@@ -1053,10 +1418,13 @@ def main():
 
     def stage_nav_children(k):
         if k == 1:
-            return [(("%s基线（%s）" % (rprefix(b["round"]), b["name"])), b["page"], b["title"])
-                    for b in sorted(bases, key=lambda x: -x["round"])]
+            return [(("%s%s（%s）" % (rprefix(b["round"]), "基线" if b["is_base"] else base_role(b), b["name"])),
+                     b["page"], b["title"]) for b in bases]
         if k == 3:
             return [(("%s%s" % (rprefix(e["round"]), e["name"])), e["page"], e["title"]) for e in tuning_exps]
+        if k == 4:
+            return [(("%s最终实验 exp-final" % rprefix(e["round"])), e["page"], e["title"]) for e in finals] + \
+                   [(("%s%s" % (rprefix(d["round"]), d["title"])), d["page"], d["title"]) for d in stage_docs(k)]
         return [(("%s%s" % (rprefix(d["round"]), d["title"])), d["page"], d["title"]) for d in stage_docs(k)]
 
     def nav(active):
@@ -1140,41 +1508,126 @@ def main():
     for e in exps:
         h = e["header"]
         is_base = e["is_base"]
+        is_final = e["is_final"]
+        is_baseline = e["is_baseline"]
         est = num(h.get("预计机时"))
         est_s = "（预计 %s）" % fmt(est) if est is not None else ""
         r_meta = ("%s" % rtag(e["round"])) if multi_round else ""
-        base_meta = (" · 对照 <code>%s</code>" % esc(e["baseline"])) if (not is_base and e["baseline"] != "exp-base") else ""
-        if is_base and not e["exp"]:
-            head = ("<h1>%s</h1><div class='meta'>%s作者：%s · 状态 %s · 报告判定 %s · 机时 %s 分钟</div>") % (
-                esc(e["title"]), r_meta, esc(h.get("作者", "测试")), badge(h.get("状态")),
+        base_meta = (" · 对照 <code>%s</code>" % esc(e["baseline"])) if (not is_base and e["baseline"] != base_name) else ""
+        # 产物按钮：直接跳实验目录里的命令、环境快照、prof、原始数据
+        art_page = e["page"][:-5] + "_art.html"
+        art_rel = rel(art_page, e["page"])
+        prof_page = ""
+        prof_hits = sorted(e["dir"].glob("prof/**/report.html"))
+        if prof_hits:
+            prof_page = "prof/%s.html" % e["page"].replace("/", "_")[:-5]
+            (out / prof_page).write_text(read(prof_hits[0]), encoding="utf-8")
+        def has_files(*names):
+            return any(p.is_file() and p.name not in (".gitkeep", ".DS_Store")
+                       for n in names for p in (e["dir"] / n).rglob("*"))
+        btns = ['<a class="md-tab" href="%s">产物目录</a>' % art_rel]
+        if has_files("cmd"):
+            btns.append('<a class="md-tab" href="%s#cmd">启动命令</a>' % art_rel)
+        if (e["dir"] / "cmd" / "env_snapshot.txt").exists():
+            btns.append('<a class="md-tab" href="%s#env">环境快照</a>' % art_rel)
+        if has_files("prof", "hostprof"):
+            btns.append('<a class="md-tab" href="%s#prof">Prof 文件</a>' % art_rel)
+        if has_files("aiperf", "result"):
+            btns.append('<a class="md-tab" href="%s#data">原始数据</a>' % art_rel)
+        if prof_page:
+            btns.append('<a class="md-tab" href="%s">打开 Prof 树表 →</a>' % rel(prof_page, e["page"]))
+        btns_html = '<div class="md-tabs">%s</div>' % "".join(btns)
+        if is_baseline:
+            # 基线一般没有实验卡。没有就不出“实验卡”那一栏，也不出 FO、SE 审核这些实验才有的字段；有的话接在报告后面。
+            role = base_role(e) + base_note(e)
+            head = ("<h1>%s</h1><div class='meta'>%s%s · 作者：%s · 状态 %s · 报告判定 %s · 机时 %s 分钟</div>") % (
+                esc(e["title"]), r_meta, esc(role), esc(h.get("作者", "测试")), badge(h.get("状态")),
                 badge(h.get("判定")), fmt(e["minutes"]))
-            body = head + (md_pane("基线实验报告", e["dir"] / "RESULT.md", e["res"], e["page"])
-                           if e["res"] else "<p class='muted'>没有实验报告。</p>")
+            body = head + btns_html + (md_pane("基线实验报告" if is_base else base_role(e) + "报告",
+                                               e["dir"] / "RESULT.md", e["res"], e["page"])
+                                       if e["res"] else "<p class='muted'>没有实验报告。</p>")
+            if e["exp"]:
+                body += md_pane("实验卡", e["dir"] / "EXP.md", e["exp"], e["page"])
         else:
-            head = ("<h1>%s</h1><div class='meta'>%sFO：%s%s · 状态 %s · SE 审核 %s · 报告判定 %s · 偏差归因 %s · "
-                    "机时 %s 分钟%s</div>") % (
-                esc(e["title"]), r_meta, esc(h.get("FO", "—")), base_meta, badge(h.get("状态")), badge(h.get("审核")),
-                badge("待填" if e["scaffold"] else h.get("判定")), badge(h.get("偏差归因")), fmt(e["minutes"]), est_s)
+            if is_final:
+                acc_txt = (" · 验收 %s" % badge(acc_verdict)) if acc_verdict else ""
+                acc_link = (" <a href='%s'>验收报告 →</a>" % rel(acc["page"], e["page"])) if acc else ""
+                head = ("<h1>%s</h1><div class='meta'>%s最终实验 · 卡：SE · 执行：测试%s · 状态 %s · 报告判定 %s · "
+                        "机时 %s 分钟%s</div>%s") % (
+                    esc(e["title"]), r_meta, base_meta, badge(h.get("状态")),
+                    badge("待填" if e["scaffold"] else h.get("判定")), fmt(e["minutes"]), acc_txt, acc_link)
+            else:
+                label, detail = run_state(e)
+                if label == "已出结果":
+                    head = ("<h1>%s</h1><div class='meta'>%sFO：%s%s · 状态 %s · SE 审核 %s · 报告判定 %s · 偏差归因 %s · "
+                            "机时 %s 分钟%s</div>") % (
+                        esc(e["title"]), r_meta, esc(h.get("FO", "—")), base_meta, badge(h.get("状态")), badge(h.get("审核")),
+                        badge("待填" if e["scaffold"] else h.get("判定")), badge(h.get("偏差归因")), fmt(e["minutes"]), est_s)
+                else:
+                    head = ("<h1>%s</h1><div class='meta'>%sFO：%s%s · %s · SE 审核 %s · 机时 %s 分钟%s</div>") % (
+                        esc(e["title"]), r_meta, esc(h.get("FO", "—")), base_meta, badge(label),
+                        badge(h.get("审核")), fmt(e["minutes"]), est_s)
             if e["scaffold"]:
-                head += ("<div class='stage-todo' style='margin:0 0 16px'><strong>报告还是模板骨架，未填写</strong>"
-                         "<p class='muted'>实验卡与实验报告都是模板原样。测完再把结果填进 RESULT.md。</p></div>")
-            left = md_pane("实验卡", e["dir"] / "EXP.md", e["exp"], e["page"]) if e["exp"] else "<div class='md-pane muted'>没有 EXP.md</div>"
-            right = md_pane("实验报告", e["dir"] / "RESULT.md", e["res"], e["page"]) if e["res"] else "<div class='md-pane muted'>没有 RESULT.md</div>"
-            body = head + '<div class="two">' + left + right + "</div>"
+                if is_final:
+                    detail = "SE 的最终方案卡已出，等卡槽由测试执行"
+                else:
+                    _, detail = run_state(e)
+                est_min = num(h.get("预计机时"))
+                head += ("<div class='stage-todo' style='margin:0 0 16px'><strong>实验还没执行，没有结果</strong>"
+                         "<p class='muted'>%s。已用机时 %s 分钟%s。上机测完后把结果填进 RESULT.md。</p></div>") % (
+                    esc(detail), fmt(e["minutes"]),
+                    ("，预计 %s 分钟" % fmt(est_min)) if est_min is not None else "")
+            if e.get("abort") and not is_final and not is_baseline:
+                ab = e["abort"]
+                lines = [("原因：%s" % ab["reason"]) if ab["reason"] else "原因：报告和卡里都没写，补上。"]
+                if ab.get("reopen"):
+                    lines.append("重开条件：%s" % ab["reopen"])
+                if ab.get("evidence"):
+                    lines.append("证据：%s" % ab["evidence"])
+                head += ("<div class='stage-todo' style='margin:0 0 16px'><strong>%s，没有结果</strong>"
+                         "<p class='muted'>%s</p></div>") % (esc(ab["state"]), "<br>".join(esc(x) for x in lines))
+            left = md_pane("最终实验卡" if is_final else "实验卡", e["dir"] / "EXP.md", e["exp"], e["page"]) if e["exp"] else "<div class='md-pane muted'>没有 EXP.md</div>"
+            if e["scaffold"]:
+                # 报告还是模板时不整篇铺出来，免得空表被当成结论
+                right = ('<section class="md-pane"><div class="md-pane-head"><span class="title">实验报告</span>'
+                         '<div style="display:flex;align-items:center;gap:10px"><span class="src">%s</span></div></div>'
+                         '<p class="muted">报告还是模板，没有结果。上机测完后按模板填写。</p></section>'
+                         % esc((e["dir"] / "RESULT.md").resolve().relative_to(project).as_posix()))
+            else:
+                right = md_pane("最终实验报告" if is_final else "实验报告", e["dir"] / "RESULT.md", e["res"], e["page"]) if e["res"] else "<div class='md-pane muted'>没有 RESULT.md</div>"
+            body = head + btns_html + '<div class="two">' + left + right + "</div>"
         for ep_extra, txt_extra in e["extras"]:
             body += md_pane(h1(txt_extra) or ep_extra.stem, ep_extra, txt_extra, e["page"])
         (out / e["page"]).write_text(page(e["title"], nav(e["page"]), body), encoding="utf-8")
+        art_title = e["title"] + " · 产物"
+        (out / art_page).write_text(
+            page(art_title, nav(art_page),
+                 "<h1>%s</h1><p class='muted'>实验目录里的脚本、环境快照、prof 与原始数据。</p>%s"
+                 % (esc(art_title), artifact_html(e["dir"]))),
+            encoding="utf-8")
 
     # ---- 共用渲染块：阶段条、柱状图、展开实验卡片 ----
     def stage_hint(k):
         if k == 1:
-            return "基线实测与 prof" if base else "待采基线"
+            redo = [b for b in old_bases if base_role(b) == "重测中"]
+            if redo:  # 有比当前基线更新的基线目录，还没出有效判定
+                return "基线重测中（%s）" % "、".join(b["name"] for b in redo)
+            return ("基线 %s 已采" % base["name"]) if base else "待采基线"
         if k == 3:
             if plan_rows:
                 done = sum(1 for p in plan_rows if p["state"] == "完成")
                 doing = sum(1 for p in plan_rows if p["state"] == "进行中")
-                return "计划 %d · 完成 %d · 进行中 %d" % (len(plan_rows), done, doing)
+                closed = sum(1 for p in plan_rows if p["state"] == "本轮关闭")
+                subs = {}
+                for p in plan_rows:
+                    if p.get("sub") and p["state"] == "进行中":
+                        subs[p["sub"]] = subs.get(p["sub"], 0) + 1
+                extra = ("（%s）" % "，".join("%s %d" % (s, n) for s, n in subs.items())) if subs else ""
+                closed_txt = (" · 本轮关闭 %d" % closed) if closed else ""
+                return "计划 %d · 完成 %d · 进行中 %d%s%s" % (len(plan_rows), done, doing, extra, closed_txt)
             return ("%d 个独立实验" % len(tuning_exps)) if tuning_exps else "待做实验"
+        if k == 4 and final:
+            return ("最终实验验收" + acc_verdict) if acc_done else "最终实验进行中"
         ds = stage_docs(k)
         if not ds:
             return "待产出"
@@ -1202,7 +1655,8 @@ def main():
             return ("<p class='muted'>SE 点评里还没有实验计划表（`reports/SE点评与实验计划.md` 第 1 节）。</p>")
         done = sum(1 for p in plan_rows if p["state"] == "完成")
         doing = sum(1 for p in plan_rows if p["state"] == "进行中")
-        todo = len(plan_rows) - done - doing
+        closed = sum(1 for p in plan_rows if p["state"] == "本轮关闭")
+        todo = len(plan_rows) - done - doing - closed
         est_sum = sum(p["est"] or 0 for p in plan_rows)
         used_sum = sum(p["used"] or 0 for p in plan_rows)
         src = ""
@@ -1212,32 +1666,56 @@ def main():
         base_link = ""
         if base:
             base_link = "基线：<a href='%s'>%s</a>。" % (rel(base["page"], active), esc(base["name"]))
-        head = ("<p class='muted'>共 %d 项：完成 %d，进行中 %d，未开始 %d。计划占卡机时 %s 分钟，已用 %s 分钟。%s%s</p>"
-                % (len(plan_rows), done, doing, todo, fmt(est_sum), fmt(used_sum), base_link, src))
-        t = ["<div class='tbl'><table><thead><tr><th>编号</th><th>目标</th><th>FO</th>"
-             "<th>状态</th><th>结果</th><th>机时（计划 / 已用）</th></tr></thead><tbody>"]
+        if old_bases:  # 被重测替代或正在重测的基线只留入口，不再当实验展示
+            for word in ("重测中", "历史基线"):
+                grp = [b for b in old_bases if base_role(b) == word]
+                if grp:
+                    base_link += word + "：" + "、".join(
+                        "<a href='%s'>%s</a>" % (rel(b["page"], active), esc(b["name"])) for b in grp) + "。"
+        head = ("<p class='muted'>共 %d 项：完成 %d，进行中 %d%s，未开始 %d。计划占卡机时 %s 分钟，已用 %s 分钟。%s%s</p>"
+                % (len(plan_rows), done, doing, ("，本轮关闭 %d" % closed) if closed else "", todo,
+                   fmt(est_sum), fmt(used_sum), base_link, src))
+        t = ["<div class='tbl'><table><thead><tr><th>优先级</th><th>编号</th><th>目标</th>"
+             "<th>预期收益 / 代价</th><th>FO</th><th>状态</th><th>结果</th>"
+             "<th>机时（计划 / 已用）</th></tr></thead><tbody>"]
         for p in plan_rows:
             e = p["exp"]
             no = ("<a href='%s'>%s</a>" % (rel(e["page"], active), esc(p["no"]))) if e else esc(p["no"])
             aim = p["aim"] or (e["title"] if e else "")
+            gc = " · ".join(x for x in (p["gain"], p["kind"]) if x) or "—"
             est_txt = p["est_raw"] or "—"
             if est_txt != "—" and not re.search(r"(分钟|min)", est_txt):
                 est_txt += " 分钟"
             used_txt = ("%s 分钟" % fmt(p["used"])) if p["used"] is not None else "—"
-            if e and e["res"] and not e.get("scaffold"):
+            if p["key"] == "exp-final":  # 最终实验看的是验收结论
+                if not e:
+                    res = "<span class='muted'>—</span>"
+                elif not e["res"] or e.get("scaffold"):
+                    res = "<span class='muted'>已建目录，报告未填</span>"
+                elif acc_done:
+                    res = badge(acc_verdict)
+                else:
+                    res = badge(e["header"].get("判定")) + " <span class='muted'>待验收签字</span>"
+            elif e and e["res"] and not e.get("scaffold"):
                 res = badge(e["header"].get("判定"))
                 if e["verdict"]:
                     res += " " + esc(e["verdict"])
             elif e:
-                res = "<span class='muted'>已建目录，报告未填</span>"
+                label, _ = run_state(e)
+                if label in CLOSED_STATES:
+                    res = badge("未验证") + " <span class='muted'>%s，原因见实验页</span>" % esc(label)
+                else:
+                    res = "<span class='muted'>无结果（%s）</span>" % esc(label)
             else:
                 res = "<span class='muted'>—</span>"
-            t.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
-                     % (no, esc(aim), esc(p["fo"]), badge(p["state"]), res,
+            state_cell = badge(p["sub"]) if p.get("sub") else badge(p["state"])
+            t.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                     % (prio_badge(p["prio"]), no, esc(aim), esc(gc), esc(p["fo"]), state_cell, res,
                         "%s / %s" % (esc(est_txt), used_txt)))
         t.append("</tbody></table></div>")
         planned = {p["key"] for p in plan_rows}
-        loose = [e for e in exps if not e["is_base"] and not any(e["name"].lower().startswith(k) for k in planned)]
+        loose = [e for e in exps if not e["is_baseline"] and not e["is_final"] and not e.get("voided")
+                 and not any(e["name"].lower().startswith(k) for k in planned)]
         if loose:
             t.append("<p class='muted'>另有 %d 个不在计划里的实验目录，也已计入上表的实验详情：%s</p>"
                      % (len(loose), "、".join("<a href='%s'>%s</a>" % (rel(e["page"], active), esc(e["name"])) for e in loose)))
@@ -1251,17 +1729,23 @@ def main():
         if not chart_specs:
             return "<p class='muted'>项目卡的目标表填了“键”之后，这里会出现柱状图对比。</p>"
         c = ["<div class='legend'><span><i class='sw' style='background:var(--info)'></i>基线</span>"
-             "<span><i class='sw' style='background:var(--acc)'></i>独立实验</span>"
-             "<span><i class='sw-line'></i>目标值</span></div><div class='charts'>"]
+             "<span><i class='sw' style='background:var(--acc)'></i>独立实验</span>"]
+        if finals:
+            c.append("<span><i class='sw' style='background:var(--good)'></i>最终方案</span>")
+        c.append("<span><i class='sw-line'></i>目标值</span></div><div class='charts'>")
         for x in chart_specs:
             pts = []
             for e in exps:
+                if e.get("voided") or (e["is_baseline"] and not e["is_base"]):  # 历史基线和作废的不画
+                    continue
                 if e["is_base"]:
                     lab = ("基线-R%d" % e["round"]) if (multi_round and e["round"] > 1) else "基线"
+                elif e["is_final"]:
+                    lab = ("最终方案-R%d" % e["round"]) if (multi_round and e["round"] > 1) else "最终方案"
                 else:
                     short = re.sub(r"_\d{8}.*$", "", e["name"])
                     lab = ("R%d·%s" % (e["round"], short)) if multi_round else short
-                pts.append((lab, e["metrics"].get(x["key"]), e["is_base"]))
+                pts.append((lab, e["metrics"].get(x["key"]), e["is_base"], e["is_final"]))
             c.append("<div class='chart-box'><div class='t'>%s</div>%s</div>" % (esc(x["name"]), bar_chart(pts, x["target"])))
         c.append("</div>")
         return "".join(c)
@@ -1283,21 +1767,46 @@ def main():
                 meta = ["<span>作者：%s</span>" % esc(h.get("作者", "测试")),
                         "<span>报告判定 %s</span>" % badge(h.get("判定")),
                         "<span>机时 %s 分钟</span>" % fmt(e["minutes"])]
+            elif is_final:
+                meta = ["<span>卡：SE · 执行：测试</span>", "<span>报告判定 %s</span>" % badge(h.get("判定"))]
+                if acc_verdict:
+                    meta.append("<span>验收 %s</span>" % badge(acc_verdict))
             else:
                 meta = []
-                if e["baseline"] != "exp-base":
-                    meta.append("<span>对照 <code>%s</code></span>" % esc(e["baseline"]))
+                if e["baseline"] != base_name:
+                    ref_now = find_exp(e["baseline"])
+                    tag = "历史基线" if (ref_now is not None and ref_now["is_baseline"]) else "对照"
+                    meta.append("<span>%s <code>%s</code></span>" % (tag, esc(e["baseline"])))
                 meta.append("<span>实验卡审核 %s</span>" % badge(h.get("审核")))
-                meta.append("<span>偏差归因 %s</span>" % badge(h.get("偏差归因")))
-            if e["repro"]:
+                label, detail = run_state(e)
+                if label == "已出结果":
+                    meta.append("<span>偏差归因 %s</span>" % badge(h.get("偏差归因")))
+                else:
+                    meta.append("<span>%s</span>" % badge(label))  # 待上机 / 卡待审 / 上机中 / 未开始
+            if e["repro"] and not e.get("scaffold"):  # 空模板的 0/8 不算复现状态
                 done, total = e["repro"]
                 meta.append("<span>复现 <span class='badge %s'>%d/%d</span></span>"
                             % ("b-ok" if done == total else "b-warn", done, total))
             kv_items = []
             if not is_base and e["aim"]:
                 kv_items.append("<dt>目的</dt><dd>%s</dd>" % esc(e["aim"]))
+            if not is_base and not is_final:
+                label, _ = run_state(e)
+                ab = e.get("abort") or {}
+                if label in CLOSED_STATES:
+                    kv_items.append("<dt>结果</dt><dd>%s <span class='muted'>（%s）</span></dd>"
+                                    % (badge("未验证"), esc(label)))
+                    if ab.get("reason"):
+                        kv_items.append("<dt>为什么没做</dt><dd>%s</dd>" % esc(ab["reason"]))
+                    if ab.get("reopen"):
+                        kv_items.append("<dt>重开条件</dt><dd>%s</dd>" % esc(ab["reopen"]))
+                elif label != "已出结果":
+                    kv_items.append("<dt>结果</dt><dd><span class='muted'>无（%s）</span></dd>" % esc(label))
             if not is_base and e["verdict"]:
                 kv_items.append("<dt>SE 结论</dt><dd>%s</dd>" % esc(e["verdict"] + ("。" + e["opinion"] if e["opinion"] else "")))
+            if is_final and acc:
+                kv_items.append("<dt>验收结论</dt><dd>%s <a href='%s'>验收报告 →</a></dd>"
+                                % (badge(acc_verdict) if acc_verdict else "未填", rel(acc["page"], active)))
             kv_html = "<dl class='exp-kv'>%s</dl>" % "".join(kv_items) if kv_items else ""
             m_html = ""
             if e["metrics"]:
@@ -1306,11 +1815,28 @@ def main():
                              for k, v in e["metrics"].items()]
                     m_html = ("<div class='tbl'><table><thead><tr><th>指标</th><th>基线实测</th></tr></thead>"
                               "<tbody>" + "".join(mrows) + "</tbody></table></div>")
+                elif is_final:  # 最终实验：对基线、对目标
+                    tgt = {x["key"]: x["target"] for x in metrics if x["key"]}
+                    keys = [x["key"] for x in metrics if x["key"] and x["key"] in e["metrics"]]  # 只列最终实验测了的指标
+                    keys += [k for k in e["metrics"] if k not in keys]
+                    mrows = []
+                    for k in keys:
+                        bv, tv, ex, v = base_metrics.get(k), tgt.get(k), e["expect"].get(k), e["metrics"].get(k)
+                        rel_b = ("%+.1f pp" % (v - bv)) if (k.endswith("_pct") and v is not None and bv is not None) else sf(pct(v, bv))
+                        mrows.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='hl'>%s</td><td class='hl'>%s</td></tr>" % (
+                            esc(key_name.get(k, k)), fmt(bv), fmt(tv), fmt(ex), fmt(v), rel_b))
+                    m_html = ("<div class='tbl'><table class='cmp'><thead><tr><th>指标</th><th>基线</th><th>目标</th>"
+                              "<th>预期组合</th><th class='hl'>实测</th><th class='hl'>相对基线</th></tr></thead>"
+                              "<tbody>" + "".join(mrows) + "</tbody></table></div>")
                 else:
-                    ref_exp = exp_by_name.get(e["baseline"], base)
+                    ref_exp = find_exp(e["baseline"]) or base
                     ref_metrics = ref_exp["metrics"] if ref_exp else base_metrics
-                    ref_label = "基线" if (not ref_exp or ref_exp["name"] == "exp-base") else (
-                        "对照(" + re.sub(r"_\d{8}.*$", "", ref_exp["name"]) + ")")
+                    if not ref_exp or ref_exp["is_base"]:
+                        ref_label = "基线"
+                    elif ref_exp["is_baseline"]:
+                        ref_label = "旧基线 " + ref_exp["name"]
+                    else:
+                        ref_label = "对照(" + re.sub(r"_\d{8}.*$", "", ref_exp["name"]) + ")"
                     mrows = []
                     for k, v in e["metrics"].items():
                         bv, ex = ref_metrics.get(k), e["expect"].get(k)
@@ -1364,13 +1890,16 @@ def main():
                 sb.append("<div class='stage-todo'><strong>本阶段尚未产出文档</strong><p class='muted'>应产出：%s</p></div>" % esc(STAGE_EXPECT[k]))
         elif k == 1:
             if bases:
-                for b_exp in sorted(bases, key=lambda x: -x["round"]):
+                for b_exp in bases:  # 当前基线在前，历史基线在后
                     if not b_exp["res"]:
                         continue
-                    meta = "%s%s <span class='muted' style='font-size:12px'>机时 %s 分钟</span>" % (
-                        rtag(b_exp["round"]), badge(b_exp["header"].get("判定")), fmt(b_exp["minutes"]))
-                    sb.append(md_pane("基线实验报告（%s）" % b_exp["name"] if len(bases) > 1 else "基线实验报告",
-                                      b_exp["dir"] / "RESULT.md", b_exp["res"], sp,
+                    lab = base_role(b_exp) + base_note(b_exp).replace("（", "，").replace("）", "")
+                    meta = "%s%s <span class='muted' style='font-size:12px'>%s · 机时 %s 分钟</span>" % (
+                        rtag(b_exp["round"]), badge(b_exp["header"].get("判定")), esc(lab), fmt(b_exp["minutes"]))
+                    pane = "基线实验报告" if b_exp["is_base"] else base_role(b_exp) + "报告"
+                    if b_exp["is_base"] or len(bases) > 1:
+                        pane += "（%s）" % b_exp["name"]
+                    sb.append(md_pane(pane, b_exp["dir"] / "RESULT.md", b_exp["res"], sp,
                                       standalone=b_exp["page"], extra_meta=meta))
             else:
                 sb.append("<div class='stage-todo'><strong>本阶段尚未采集基线</strong><p class='muted'>应产出：%s</p></div>" % esc(STAGE_EXPECT[k]))
@@ -1402,7 +1931,7 @@ def main():
                 sb.append("<div class='stage-todo'><strong>本阶段尚未产出分析报告</strong><p class='muted'>应产出：%s</p></div>" % esc(STAGE_EXPECT[k]))
         elif k == 3:
             sb.append("<h2>实验计划与进度</h2>" + render_plan(sp))
-            sb.append("<h2>实验详情（%d 个）</h2>" % len(tuning_exps) + render_exp_cards(tuning_exps, sp))
+            sb.append("<h2>实验详情（%d 个）</h2>" % len([e for e in tuning_exps if not e.get("voided")]) + render_exp_cards([e for e in tuning_exps if not e.get("voided")], sp))
             sb.append("<h2>各实验指标对比</h2>" + render_charts())
             if exp_doc:
                 ec = len(re.findall(r"^##\s+E-", exp_doc["text"], re.M))
@@ -1413,9 +1942,14 @@ def main():
             if base:
                 sb.append("<p class='muted'>基线对照数据见 <a href='%s'>阶段 1 · 基线</a>。</p>" % rel("stages/1.html", sp))
         else:
+            if k == 4 and final:
+                sb.append("<h2>最终实验</h2>" + render_exp_cards([final], sp))
+                sb.append("<h2>指标对比：基线、各实验、最终方案</h2>" + render_charts())
             ds = stage_docs(k)
             if ds:
                 sb.append(render_stage_doc_blocks(ds, sp))
+            elif k == 4 and final:
+                sb.append("<p class='muted'>调优方案和验收报告还没出。</p>")
             else:
                 cur_k = next((sk for sk, _ in STAGES if statuses.get(sk) == "进行中"), None)
                 cur_s = ("<p class='muted'>当前进度在 <a href='%s'>阶段 %d · %s</a>。</p>"
@@ -1434,20 +1968,37 @@ def main():
     b.append(pipe_html("index.html"))
     if stop_point:
         b.append("<div class='stage-head' style='margin-top:12px'><strong>当前停止点</strong> &nbsp; %s</div>" % esc(stop_point))
+    if close_reason:
+        b.append("<div class='stage-head' style='margin-top:12px;border-left-color:var(--warn)'><strong>本轮收口原因</strong> &nbsp; %s</div>" % esc(close_reason))
 
     b.append("<h2>目标与指标</h2>")
     if metrics:
         b.append("<table><thead><tr><th>指标</th><th>键</th><th>基线</th><th>目标</th><th>当前</th><th>达成</th></tr></thead><tbody>")
+        stale_base = []
         for x in metrics:
             ach = badge("达成" if x["achieved"] else "未达成") if x["target_raw"] else '<span class="muted">—</span>'
-            b.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (
-                esc(x["name"]), esc(x["key"]), fmt(x["base"]), esc(x["target_raw"]) or "—", fmt(x["cur"]), ach))
+            cur, cur_src = x["cur"], ""  # 验收通过后，“当前”以最终实验的实测为准
+            if acc_ok and final and final["metrics"].get(x["key"]) is not None:
+                cur, cur_src = final["metrics"][x["key"]], " <span class='badge b-ok'>验收实测</span>"
+            bv, bsrc = x["base"], ""  # 基线值以当前基线报告的头部为准，不依赖项目卡手填
+            live = base_metrics.get(x["key"]) if (x["key"] and base) else None
+            if live is not None:
+                bv = live
+                if x["base"] is not None and abs(x["base"] - live) > max(1e-9, abs(live) * 1e-4):
+                    bsrc = " <span class='badge b-info'>按 %s 更新</span>" % esc(base["name"])
+                    stale_base.append("%s %s→%s" % (x["name"], fmt(x["base"]), fmt(live)))
+            b.append("<tr><td>%s</td><td>%s</td><td>%s%s</td><td>%s</td><td>%s%s</td><td>%s</td></tr>" % (
+                esc(x["name"]), esc(x["key"]), fmt(bv), bsrc, esc(x["target_raw"]) or "—", fmt(cur), cur_src, ach))
+        if stale_base:
+            warnings.append("项目卡目标表的基线列还是旧值（%s）。当前基线是 %s，页面已按它的报告显示，请更新项目卡。"
+                            % ("、".join(stale_base), base["name"]))
         b.append("</tbody></table>")
     else:
         b.append("<p class='muted'>项目卡的“目标与指标”表还没填。</p>")
 
     b.append("<h2>实验计划与进度</h2>" + render_plan("index.html"))
-    b.append("<h2>实验详情（%d 个）</h2>" % len(exps) + render_exp_cards(exps, "index.html"))
+    shown = [e for e in exps if not e.get("voided") and (not e["is_baseline"] or e["is_base"])]  # 历史基线不进实验详情
+    b.append("<h2>实验详情（%d 个）</h2>" % len(shown) + render_exp_cards(shown, "index.html"))
     b.append("<h2>各实验指标对比</h2>" + render_charts())
 
     b.append("<h2>文档</h2>")

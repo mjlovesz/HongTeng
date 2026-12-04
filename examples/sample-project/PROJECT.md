@@ -2,6 +2,7 @@
 # 示例项目：Qwen 某模型 8 卡推理调优
 
 一句话目标：把 TTFT 从 335 ms 降到 280 ms 以下、单卡 QPS 提到 0.21 以上，TPOT 不劣化。示例数据，取自真实实验的量级。
+当前基线（本轮对照）：`exp-base`
 
 ## 目标与指标
 
@@ -45,7 +46,7 @@
 | 1 基线 | 完成 | exps/exp-base/RESULT.md | |
 | 2 分析 | 完成 | reports/SE点评与实验计划.md | |
 | 3 实验 | 进行中 | exps/ 下各实验目录 | exp2 等待 SE 审报告 |
-| 4 汇总 | 未开始 | reports/调优方案.md、reports/验收报告.md | |
+| 4 汇总 | 未开始 | reports/调优方案.md、exps/exp-final/、reports/验收报告.md | |
 | 5 报告 | 未开始 | reports/最终报告.md、HANDOVER.md | |
 
 ## 进行中的实验

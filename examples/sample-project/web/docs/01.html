@@ -27,7 +27,7 @@ nav .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-right:4px;b
 nav .dot.done{background:var(--good)}
 nav .dot.doing{background:var(--acc)}
 nav .dot.pause{background:var(--bad)}
-main{padding:26px 36px;max-width:1200px;min-width:0}
+main{padding:26px 36px;min-width:0}
 a{color:var(--info)}
 h1{font-size:24px;margin:0 0 6px}
 h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -72,6 +72,9 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .md-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .md-tab{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--txt);text-decoration:none}
 .md-tab:hover{border-color:var(--acc);color:var(--acc)}
+.art-file{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--panel)}
+.art-file summary{cursor:pointer;padding:8px 12px;font-size:13px}
+.art-file pre{margin:0;padding:12px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;overflow:auto;max-height:520px;white-space:pre-wrap;word-break:break-all}
 .md-pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 20px;min-width:0}
 .md-pane-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
 .md-pane-head .src{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim)}
@@ -152,14 +155,23 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .exp-kv dt{color:var(--dim)}
 .exp-kv dd{margin:0}
 .exp-card .tbl{margin:8px 0 2px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
 .two>section{min-width:0}
-main.wide{max-width:1520px}
+.nav-toggle{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:13px/1.6 inherit;cursor:pointer;padding:3px 8px;margin:0 0 8px;border-radius:6px;white-space:nowrap;overflow:hidden}
+.nav-toggle:hover{background:var(--line2);color:var(--txt)}
+.nav-toggle::before{content:"« 收起导航"}
+body.nav-hidden .layout{grid-template-columns:30px 1fr}
+body.nav-hidden nav{padding:8px 2px;overflow:hidden}
+body.nav-hidden nav>*:not(.nav-toggle){display:none}
+body.nav-hidden .nav-toggle{padding:3px 0;text-align:center}
+body.nav-hidden .nav-toggle::before{content:"»"}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:18px 14px}
+body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
 .two{grid-template-columns:1fr}.pipe,.stagebar{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
 
-</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-03 19:38</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="here" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../exps/01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main><h1>示例项目：Qwen 某模型 8 卡推理调优</h1>
-<p>一句话目标：把 TTFT 从 335 ms 降到 280 ms 以下、单卡 QPS 提到 0.21 以上，TPOT 不劣化。示例数据，取自真实实验的量级。</p>
+</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-04 11:30</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="here" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../exps/01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main><h1>示例项目：Qwen 某模型 8 卡推理调优</h1>
+<p>一句话目标：把 TTFT 从 335 ms 降到 280 ms 以下、单卡 QPS 提到 0.21 以上，TPOT 不劣化。示例数据，取自真实实验的量级。 当前基线（本轮对照）：<code>exp-base</code></p>
 <h2>目标与指标</h2>
 <p>“键”用于 web 画各实验对比柱状图，要和实验报告头部的指标 JSON 的键一致。prefix cache 命中率（40±3%）属于负载输入约束与门禁，见需求确认单第 2 节。</p>
 <div class="tbl"><table class="quick"><thead><tr><th>指标</th><th>键</th><th>基线</th><th>目标</th><th>当前</th><th>达成</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>ttft_ms</td><td>334.9</td><td>280</td><td>313.7</td><td>否</td></tr><tr><td>单卡 QPS</td><td>qps_per_card</td><td>0.188</td><td>0.21</td><td>0.194</td><td>否</td></tr><tr><td>TPOT (ms)</td><td>tpot_ms</td><td>11.41</td><td>11.5</td><td>11.05</td><td>是</td></tr><tr><td>输出吞吐 (tok/s)</td><td>throughput_tok_s</td><td>561.7</td><td></td><td>581.1</td><td></td></tr></tbody></table></div>
@@ -172,7 +184,7 @@ main.wide{max-width:1520px}
 <h2>机时</h2>
 <div class="tbl"><table class=""><thead><tr><th>预算（分钟）</th><th>已用</th><th>剩余</th></tr></thead><tbody><tr><td>2400</td><td>140</td><td>2260</td></tr></tbody></table></div>
 <h2>阶段状态</h2>
-<div class="tbl"><table class=""><thead><tr><th>阶段</th><th>状态</th><th>主产出</th><th>备注</th></tr></thead><tbody><tr><td>0 需求</td><td>完成</td><td>reports/需求确认单.md</td><td></td></tr><tr><td>1 基线</td><td>完成</td><td>exps/exp-base/RESULT.md</td><td></td></tr><tr><td>2 分析</td><td>完成</td><td>reports/SE点评与实验计划.md</td><td></td></tr><tr><td>3 实验</td><td>进行中</td><td>exps/ 下各实验目录</td><td>exp2 等待 SE 审报告</td></tr><tr><td>4 汇总</td><td>未开始</td><td>reports/调优方案.md、reports/验收报告.md</td><td></td></tr><tr><td>5 报告</td><td>未开始</td><td>reports/最终报告.md、HANDOVER.md</td><td></td></tr></tbody></table></div>
+<div class="tbl"><table class=""><thead><tr><th>阶段</th><th>状态</th><th>主产出</th><th>备注</th></tr></thead><tbody><tr><td>0 需求</td><td>完成</td><td>reports/需求确认单.md</td><td></td></tr><tr><td>1 基线</td><td>完成</td><td>exps/exp-base/RESULT.md</td><td></td></tr><tr><td>2 分析</td><td>完成</td><td>reports/SE点评与实验计划.md</td><td></td></tr><tr><td>3 实验</td><td>进行中</td><td>exps/ 下各实验目录</td><td>exp2 等待 SE 审报告</td></tr><tr><td>4 汇总</td><td>未开始</td><td>reports/调优方案.md、exps/exp-final/、reports/验收报告.md</td><td></td></tr><tr><td>5 报告</td><td>未开始</td><td>reports/最终报告.md、HANDOVER.md</td><td></td></tr></tbody></table></div>
 <h2>进行中的实验</h2>
 <div class="tbl"><table class=""><thead><tr><th>实验</th><th>FO</th><th>一句话目标</th><th>状态</th></tr></thead><tbody><tr><td>exp2_20261202_gdn_fused</td><td>算子</td><td>GDN 融合算子对 TTFT 的收益</td><td>报告待审</td></tr></tbody></table></div>
 <h2>下一步</h2>

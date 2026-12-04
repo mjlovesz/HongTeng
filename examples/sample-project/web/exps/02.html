@@ -27,7 +27,7 @@ nav .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-right:4px;b
 nav .dot.done{background:var(--good)}
 nav .dot.doing{background:var(--acc)}
 nav .dot.pause{background:var(--bad)}
-main{padding:26px 36px;max-width:1200px;min-width:0}
+main{padding:26px 36px;min-width:0}
 a{color:var(--info)}
 h1{font-size:24px;margin:0 0 6px}
 h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -72,6 +72,9 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .md-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .md-tab{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--txt);text-decoration:none}
 .md-tab:hover{border-color:var(--acc);color:var(--acc)}
+.art-file{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--panel)}
+.art-file summary{cursor:pointer;padding:8px 12px;font-size:13px}
+.art-file pre{margin:0;padding:12px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;overflow:auto;max-height:520px;white-space:pre-wrap;word-break:break-all}
 .md-pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 20px;min-width:0}
 .md-pane-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
 .md-pane-head .src{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim)}
@@ -152,22 +155,37 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .exp-kv dt{color:var(--dim)}
 .exp-kv dd{margin:0}
 .exp-card .tbl{margin:8px 0 2px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
 .two>section{min-width:0}
-main.wide{max-width:1520px}
+.nav-toggle{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:13px/1.6 inherit;cursor:pointer;padding:3px 8px;margin:0 0 8px;border-radius:6px;white-space:nowrap;overflow:hidden}
+.nav-toggle:hover{background:var(--line2);color:var(--txt)}
+.nav-toggle::before{content:"« 收起导航"}
+body.nav-hidden .layout{grid-template-columns:30px 1fr}
+body.nav-hidden nav{padding:8px 2px;overflow:hidden}
+body.nav-hidden nav>*:not(.nav-toggle){display:none}
+body.nav-hidden .nav-toggle{padding:3px 0;text-align:center}
+body.nav-hidden .nav-toggle::before{content:"»"}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:18px 14px}
+body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
 .two{grid-template-columns:1fr}.pipe,.stagebar{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
 
-</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-03 19:38</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="" href="../docs/01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="../docs/07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../docs/02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../docs/06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="../docs/03.html" title="模型结构报告">模型结构报告</a><a class="" href="../docs/04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="../docs/05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="here" href="02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main><h1>prefill 侧开启图模式</h1><div class='meta'>FO：vllm · 状态 <span class="badge b-ok">完成</span> · SE 审核 <span class="badge b-ok">通过</span> · 报告判定 <span class="badge b-ok">有效</span> · 偏差归因 <span class="badge b-info">理论问题</span> · 机时 35 分钟（预计 40）</div><div class="two"><section class="md-pane"><div class="md-pane-head"><span class="title">实验卡</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="src">exps/exp1_20261202_cudagraph/EXP.md</span></div></div><h2>1. 目标、预期与 SE 审核</h2>
-<h3>1.1 目标与假设</h3>
+</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-04 11:30</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="" href="../docs/01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="../docs/07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../docs/02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../docs/06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="" href="../docs/03.html" title="模型结构报告">模型结构报告</a><a class="" href="../docs/04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="../docs/05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="here" href="02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main><h1>prefill 侧开启图模式</h1><div class='meta'>FO：vllm · 状态 <span class="badge b-ok">完成</span> · SE 审核 <span class="badge b-ok">通过</span> · 报告判定 <span class="badge b-ok">有效</span> · 偏差归因 <span class="badge b-info">理论问题</span> · 机时 35 分钟（预计 40）</div><div class="md-tabs"><a class="md-tab" href="02_art.html">产物目录</a><a class="md-tab" href="02_art.html#cmd">启动命令</a><a class="md-tab" href="02_art.html#env">环境快照</a></div><div class="two"><section class="md-pane"><div class="md-pane-head"><span class="title">实验卡</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="src">exps/exp1_20261202_cudagraph/EXP.md</span></div></div><h2>1. 做什么优化与预期</h2>
+<h3>1.1 做什么优化</h3>
+<ul>
+<li>一句话：把图模式从只捕获 decode 改成 decode 加 prefill，其余不变。</li>
+<li>为什么能变快：prefill 现在每步走即时执行，主机逐个下发算子；把 prefill 也捕获成分段图后，算子下发被图吸收，图前准备变短，TTFT 下降。</li>
+<li>预计提升：TTFT 334.9 → 305 到 315 ms，TPOT 持平。</li>
+</ul>
+<h3>1.2 目标与假设</h3>
 <ul>
 <li>要回答的问题：图模式从只捕获 decode 改成 decode 加 prefill，TTFT 降多少。</li>
 <li>假设：图前准备的主机下发会被图捕获吸收。</li>
 </ul>
-<h3>1.2 预期：收益数值与上界推导</h3>
+<h3>1.3 预期：收益数值与上界推导</h3>
 <div class="tbl"><table class="quick cmp"><thead><tr><th>指标</th><th>现值</th><th class="hl">预期值</th><th>上界</th><th>推导</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>334.9</td><td class="hl">305 到 315</td><td>301</td><td>图前准备加调度合计 33 ms，占 9.9%。全部去掉是上界。预期拿到六到九成</td></tr></tbody></table></div>
 <p>机制成立应看到：host prof 里图前准备那段小于 5 ms。机制不成立应看到：那段不变，或 TTFT 上升。</p>
-<h3>1.3 SE 审核</h3>
+<h3>1.4 SE 审核</h3>
 <div class="tbl"><table class=""><thead><tr><th>结论</th><th>审核人</th><th>日期</th></tr></thead><tbody><tr><td>通过</td><td>weizhong</td><td>2026-12-02</td></tr></tbody></table></div>
 <p>意见：预期推导成立。注意核对当前版本图捕获范围是否真的包含 prefill。</p>
 <h2>2. 理论分析</h2>
@@ -188,7 +206,9 @@ main.wide{max-width:1520px}
 <li>代码版本：main 分支，无改动。</li>
 <li>是否改变数值：否。</li>
 </ul>
-<h3>3.2 验收标准</h3>
+<h3>3.2 试次计划</h3>
+<p>单试次：只测了一个配置（图模式改为 decode 加 prefill）。</p>
+<h3>3.3 验收标准</h3>
 <div class="tbl"><table class=""><thead><tr><th>指标</th><th>判定标准</th></tr></thead><tbody><tr><td>TTFT</td><td>落在 305 到 315 ms 算符合预期。低于基线下限 333 ms 算有提升。高于 337 ms 算负收益</td></tr><tr><td>TPOT</td><td>变化在 ±5% 以内</td></tr><tr><td>正确性</td><td>约定用例全部通过</td></tr></tbody></table></div>
 <h2>4. 复现要素计划</h2>
 <div class="tbl"><table class=""><thead><tr><th>#</th><th>要素</th><th>本实验怎么留</th></tr></thead><tbody><tr><td>1</td><td>代码版本</td><td>main，无改动，记提交号</td></tr><tr><td>2</td><td>启动命令、参数、环境变量</td><td>从基线复制启动脚本，只改图模式一项，保存 diff</td></tr><tr><td>3</td><td>模型和权重身份</td><td>同基线，写进 env_snapshot</td></tr><tr><td>4</td><td>负载口径全部参数</td><td>从基线复制压测脚本</td></tr><tr><td>5</td><td>原始输出</td><td>aiperf 和 result 目录</td></tr><tr><td>6</td><td>解析和统计方法</td><td>同基线的脚本</td></tr><tr><td>7</td><td>卡位、容器、镜像</td><td>写进 env_snapshot</td></tr><tr><td>8</td><td>第三者核对</td><td>交 SE</td></tr></tbody></table></div>
@@ -203,9 +223,16 @@ main.wide{max-width:1520px}
 <li>建议下一步：测试执行。</li>
 </ul></section><section class="md-pane"><div class="md-pane-head"><span class="title">实验报告</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="src">exps/exp1_20261202_cudagraph/RESULT.md</span></div></div><p>图模式改为 decode 加 prefill，其余不变，测 5 轮。实验卡在同目录的 <code>EXP.md</code>。示例数据。</p>
 <h2>1. 核心结果与结论</h2>
+<p><b>一句话：</b> 把图模式扩展到 prefill，TTFT 从 334.9 降到 322.1 ms（−3.8%），只有预期的一半。</p>
 <h3>1.1 指标汇总</h3>
 <div class="tbl"><table class="quick cmp"><thead><tr><th>指标</th><th>基线</th><th class="hl">预期</th><th class="hl">实际</th><th>相对基线</th><th class="hl">相对预期</th><th>超出波动范围</th></tr></thead><tbody><tr><td>TTFT (ms)</td><td>334.9</td><td class="hl">310.0</td><td class="hl">322.1</td><td>−3.8%</td><td class="hl">+3.9%</td><td>是，低于基线下限</td></tr><tr><td>单卡 QPS</td><td>0.188</td><td class="hl">—</td><td class="hl">0.191</td><td>+1.6%</td><td class="hl">—</td><td>否，在波动内</td></tr><tr><td>TPOT (ms)</td><td>11.41</td><td class="hl">不变</td><td class="hl">11.12</td><td>−2.5%</td><td class="hl"></td><td>否，在 ±5% 内</td></tr><tr><td>输出吞吐 (tok/s)</td><td>561.7</td><td class="hl"></td><td class="hl">572.0</td><td>+1.8%</td><td class="hl"></td><td>否</td></tr><tr><td>MTP 接受率 (%)</td><td>75.7%</td><td class="hl">不变</td><td class="hl">75.0%</td><td>−0.7 pp</td><td class="hl">—</td><td>否（74.2%–75.5%，在基线范围内）</td></tr></tbody></table></div>
-<h3>1.2 SE 结论</h3>
+<h3>1.2 试次对比</h3>
+<p>一个配置（图模式改为 decode 加 prefill）。按口径在各并发点用 2 轮短轮复扫，工作点和并发 1 用 5 轮正式确认。</p>
+<div class="tbl"><table class=""><thead><tr><th>试次</th><th>参数取值</th><th>轮数</th><th>TTFT</th><th>TPOT</th><th>单卡 QPS</th><th>MTP 接受率</th><th>判定</th></tr></thead><tbody><tr><td>c1</td><td>并发 1</td><td>正式 5 轮</td><td>146.0</td><td>9.55</td><td>0.034</td><td>75.0%</td><td>对照</td></tr><tr><td>c4</td><td>并发 4</td><td>短轮 2 轮</td><td>197.2</td><td>10.10</td><td>0.129</td><td>75.2%</td><td>复扫</td></tr><tr><td>c8</td><td>并发 8</td><td>正式 5 轮</td><td>322.1</td><td>11.12</td><td>0.191</td><td>75.0%</td><td>工作点，入选</td></tr><tr><td>c16</td><td>并发 16</td><td>短轮 2 轮</td><td>603.0</td><td>13.10</td><td>0.232</td><td>74.8%</td><td>复扫</td></tr><tr><td>c32</td><td>并发 32</td><td>短轮 2 轮</td><td>1090</td><td>14.90</td><td>0.254</td><td>74.5%</td><td>复扫</td></tr></tbody></table></div>
+<p>选点说明：各并发点和基线的差距都在波动范围内，曲线没有移动，工作点仍是并发 8。</p>
+<h3>1.3 遇到困难与没达标的原因</h3>
+<div class="tbl"><table class=""><thead><tr><th>阶段</th><th>做了什么</th><th>遇到什么困难</th><th>原因分析</th><th>处理</th></tr></thead><tbody><tr><td>归因</td><td>复查 host prof，把图前准备按来源拆开</td><td>图前准备只从 24 降到 13 ms，TTFT 只降 12.8 ms</td><td>图前准备里只有一半是算子下发，另一半是分块预填充的调度循环，分段图不覆盖</td><td>写入经验库 E-003；另开实验查调度循环</td></tr></tbody></table></div>
+<h3>1.4 SE 结论</h3>
 <div class="tbl"><table class=""><thead><tr><th>结论</th><th>SE</th><th>日期</th></tr></thead><tbody><tr><td>修改后重试</td><td>weizhong</td><td>2026-12-02</td></tr></tbody></table></div>
 <p>有提升，但只有预期的一半，归因为理论问题（见第 2 节）。保留图模式的改动。下一步查分块预填充的调度循环，另开实验。</p>
 <h2>2. 预期对实际与偏差归因</h2>
@@ -214,8 +241,8 @@ main.wide{max-width:1520px}
 <h3>2.2 偏差归因</h3>
 <ul>
 <li class="todo"><span class="box"></span><b>一致。</b></li>
-<li class="todo"><span class="box"></span><b>实践问题。</b></li>
-<li class="todo done"><span class="box"></span><b>理论问题。</b> 类型：机制理解错。</li>
+<li class="todo"><span class="box"></span><b>实践问题（开发或测量出了问题）。</b></li>
+<li class="todo done"><span class="box"></span><b>理论问题（分析出了问题）。</b> 类型：机制理解错。</li>
 <ul>
 <li>原理论：图前准备的 24 ms 全部来自 prefill 的算子下发，走图后会全部消失。</li>
 <li>实际：复查 host prof，图前准备从 24 降到 13 ms。TTFT 只降 12.8 ms。</li>
@@ -228,7 +255,7 @@ main.wide{max-width:1520px}
 <p>实践侧的排查：改动已生效，日志里 prefill 走分段图<span class="ev ev-ok">【实测】</span>。口径、环境、样本和基线一致，门禁全过。</p>
 <h2>3. 正确性与数据有效性门禁</h2>
 <h3>3.1 正确性</h3>
-<div class="tbl"><table class=""><thead><tr><th>项</th><th>标准</th><th>结果</th></tr></thead><tbody><tr><td>约定用例</td><td>全部通过</td><td>通过</td></tr></tbody></table></div>
+<div class="tbl"><table class=""><thead><tr><th>项</th><th>标准</th><th>结果</th></tr></thead><tbody><tr><td>约定用例</td><td>全部通过</td><td>通过</td></tr><tr><td>精度快筛</td><td>不改数值，不适用</td><td>未跑</td></tr></tbody></table></div>
 <h3>3.2 数据有效性门禁</h3>
 <div class="tbl"><table class=""><thead><tr><th>门禁</th><th>要求</th><th>实测</th><th>通过</th></tr></thead><tbody><tr><td>输入长度</td><td>11500</td><td>11500</td><td>是</td></tr><tr><td>命中率</td><td>37% 到 43%</td><td>40.2%</td><td>是</td></tr><tr><td>错误率</td><td>0</td><td>0%</td><td>是</td></tr></tbody></table></div>
 <h2>4. 逐轮数据</h2>

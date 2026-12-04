@@ -27,7 +27,7 @@ nav .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-right:4px;b
 nav .dot.done{background:var(--good)}
 nav .dot.doing{background:var(--acc)}
 nav .dot.pause{background:var(--bad)}
-main{padding:26px 36px;max-width:1200px;min-width:0}
+main{padding:26px 36px;min-width:0}
 a{color:var(--info)}
 h1{font-size:24px;margin:0 0 6px}
 h2{font-size:18px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
@@ -72,6 +72,9 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .md-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
 .md-tab{display:inline-flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--txt);text-decoration:none}
 .md-tab:hover{border-color:var(--acc);color:var(--acc)}
+.art-file{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--panel)}
+.art-file summary{cursor:pointer;padding:8px 12px;font-size:13px}
+.art-file pre{margin:0;padding:12px;border-top:1px solid var(--line);font-size:12px;line-height:1.5;overflow:auto;max-height:520px;white-space:pre-wrap;word-break:break-all}
 .md-pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 20px;margin:0 0 20px;min-width:0}
 .md-pane-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:12px}
 .md-pane-head .src{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--dim)}
@@ -152,10 +155,19 @@ main img{max-width:100%;height:auto;border-radius:8px;border:1px solid var(--lin
 .exp-kv dt{color:var(--dim)}
 .exp-kv dd{margin:0}
 .exp-card .tbl{margin:8px 0 2px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
 .two>section{min-width:0}
-main.wide{max-width:1520px}
+.nav-toggle{display:block;width:100%;text-align:left;background:none;border:0;color:var(--dim);font:13px/1.6 inherit;cursor:pointer;padding:3px 8px;margin:0 0 8px;border-radius:6px;white-space:nowrap;overflow:hidden}
+.nav-toggle:hover{background:var(--line2);color:var(--txt)}
+.nav-toggle::before{content:"« 收起导航"}
+body.nav-hidden .layout{grid-template-columns:30px 1fr}
+body.nav-hidden nav{padding:8px 2px;overflow:hidden}
+body.nav-hidden nav>*:not(.nav-toggle){display:none}
+body.nav-hidden .nav-toggle{padding:3px 0;text-align:center}
+body.nav-hidden .nav-toggle::before{content:"»"}
 @media (max-width:1000px){.layout{grid-template-columns:1fr}nav{position:static;max-height:none}
+body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:18px 14px}
+body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
 .two{grid-template-columns:1fr}.pipe,.stagebar{grid-template-columns:repeat(3,1fr)}.exp-kv{grid-template-columns:1fr}main{padding:18px}}
 
 .prof-root{color:var(--txt,#d8dee9)}
@@ -208,7 +220,7 @@ main.wide{max-width:1520px}
 .prof-root .cellbar span{flex:none;width:48px;text-align:right;font-variant-numeric:tabular-nums;font-size:11px;color:var(--dim,#8b98a5)}
 .prof-root .p-warn{color:var(--acc,#e9a23b)}
 .prof-root .dim{color:var(--dim,#8b98a5)}
-.prof-root .red{color:#ff8a9a}</style></head><body><div class="layout"><nav><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-03 19:38</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../exps/01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="here" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main class="wide"><div class="md-tabs"><a class="md-tab" href="#prof-tree">交互式算子耗时树表</a><a class="md-tab" href="#model-md">模型结构报告（Markdown）</a><a class="md-tab" href="../prof/report.html" target="_blank">独立全屏打开 Prof →</a></div><section id="prof-tree" class="md-pane"><div class="md-pane-head"><span class="title">交互式模型结构 × 执行序 × 算子耗时树表</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="src">exps/exp-base/prof/prof_base/report.html</span><a href="../prof/report.html" style="font-size:12px" target="_blank">独立全屏打开 →</a></div></div><div class="prof-root">
+.prof-root .red{color:#ff8a9a}</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><div class="brand">示例项目：Qwen 某模型 8 卡推理调优</div><div class="sub">生成于 2026-12-04 11:30</div><h2>总览</h2><a class="" href="../index.html">进度首页</a><a class="" href="01.html" title="示例项目：Qwen 某模型 8 卡推理调优">项目卡</a><a class="" href="07.html" title="经验库">经验库</a><h2>按阶段</h2><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/0.html">阶段 0 需求</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="02.html" title="需求确认单">需求确认单</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/1.html">阶段 1 基线</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="../exps/01.html" title="基线">基线（exp-base）</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/2.html">阶段 2 分析</a><span class="dot done" title="完成"></span></summary><div class="nav-sub"><a class="" href="06.html" title="SE 点评与实验计划">SE 点评与实验计划</a><a class="here" href="03.html" title="模型结构报告">模型结构报告</a><a class="" href="04.html" title="vllm 分析报告">vllm 分析报告</a><a class="" href="05.html" title="算子 分析报告">算子 分析报告</a></div></details><details class="nav-grp" open><summary class="nav-st"><a class="" href="../stages/3.html">阶段 3 实验</a><span class="dot doing" title="进行中"></span></summary><div class="nav-sub"><a class="" href="../exps/02.html" title="prefill 侧开启图模式">exp1_20261202_cudagraph</a><a class="" href="../exps/03.html" title="GDN 融合算子">exp2_20261202_gdn_fused</a></div></details><a class="nav-empty " href="../stages/4.html"><span style="flex:1">阶段 4 汇总</span><span class="dot " title="未开始"></span></a><a class="nav-empty " href="../stages/5.html"><span style="flex:1">阶段 5 报告</span><span class="dot " title="未开始"></span></a></nav><main class="wide"><div class="md-tabs"><a class="md-tab" href="#prof-tree">交互式算子耗时树表</a><a class="md-tab" href="#model-md">模型结构报告（Markdown）</a><a class="md-tab" href="../prof/report.html" target="_blank">独立全屏打开 Prof →</a></div><section id="prof-tree" class="md-pane"><div class="md-pane-head"><span class="title">交互式模型结构 × 执行序 × 算子耗时树表</span><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="src">exps/exp-base/prof/prof_base/report.html</span><a href="../prof/report.html" style="font-size:12px" target="_blank">独立全屏打开 →</a></div></div><div class="prof-root">
 <h1>示例基线 Prof 模型结构与算子耗时分析（48 层混合注意力 MoE · TP4/EP4）</h1>
 <div class="sub">数据 <span class="mono">kernel_details.csv</span> · profile <span class="mono">qwen3_5_moe_48l</span>（48 层）· 窗口 = 1 prefill step + 2 decode step</div>
 <div class="p-cards">
