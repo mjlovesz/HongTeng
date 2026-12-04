@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""SixAgents RSI 引擎的命令入口。
+
+    python -I cli.py <命令> --project <项目目录> [...]
+
+命令（每条都幂等，可以重跑）：
+  next                 拿下一步：一个 TaskSpec（派给子代理）或一个停点
+  submit --task k003   收回执：校验子代理写的输出文件，通过才跳转状态
+  status               看阶段、预算、champion、试次、任务
+  render               从注册表生成 STATE.md
+  verify               校验事件日志的链、末条记录和工具层指纹；ok 为 true 才算完整
+  人跑的命令（agent 不跑）：
+  approve-contract --approver 名字      批契约，冻结契约和工具层指纹
+  add-budget --minutes N --approver 名字
+  stop --approver 名字 --reason 原因      resume --approver 名字      deliver --approver 名字
+  audit [--allow-legacy]               评测器审计：内置攻击清单逐条注入，全部拦下才记通过
+  seal --payload 名字 --file 载荷.json    登记密封载荷
+  proposal approve|revoke|release --id p001 --approver 名字；proposal transfer-check
+  experience invalidate --id x001 --reason 原因
+  Executor 跑的命令（只返回分数）：
+  vault-eval --payload 名字 --endpoint 服务地址 --trial 试次编号
+只依赖标准库。输出一律是 UTF-8 的 JSON。
+
+退出码：0 正常；2 命令出错或回执被拒（stdout 里仍有 ok=false 和原因）；verify 整体不过时 ok=false 但退出码是 0，调用方要看 ok。
+停点（kind=stop）不是错误，reason 是停的原因：audit_required、seal_required、waiting、final_failed、awaiting_human_approval、
+project_complete 等，action 里写了接下来由谁做什么。审计没过时，除摸底（survey）外不发任何任务。
+
+文件落点：
+  <项目>/contract.yaml、state.db（含链式事件日志）、tasks/、trials/、final/、STATE.md
+  <skill>/experience/library.db   跨项目的经验库和发布表，第一次用到时自动建
+  ~/.sixagents/chain.key          事件日志的 HMAC 密钥，丢了就无法再校验旧的链
+  ~/.sixagents/heads/*.head       每个项目事件日志的末条记录，放在项目外，用来发现「删掉日志末尾」
+
+流程：approve-contract → next 给摸底 → audit → seal → next 给基线执行 → 内环（propose/plan_card/review_card/
+implement/execute/verdict 循环）→ stop 或自动收口 → plan_final/review_final/execute_final → distill →
+proposal approve/release → project_complete。终验没过停在 final_failed：人跑 resume 回内环重做，或 deliver 如实交付。
+
+样例回放（核对评分和手写报告对不对得上）：
+  python -I -X utf8 replay_sample.py [--sample 样例目录] [--out 目录]
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # -I 下不会自动加路径
+from engine import audit as audit_mod  # noqa: E402
+from engine import common  # noqa: E402
+from engine import experience as exp_mod  # noqa: E402
+from engine import flow  # noqa: E402
+from engine import metrics as metrics_mod  # noqa: E402
+from engine import project as project_mod  # noqa: E402
+from engine import proposals  # noqa: E402
+from engine import render as render_mod  # noqa: E402
+from engine import util  # noqa: E402
+from engine import vault as vault_mod  # noqa: E402
+from engine.registry import jload  # noqa: E402
+
+HUMAN_ONLY = {"approve-contract", "add-budget", "stop", "resume", "deliver", "audit", "seal", "proposal", "experience"}
+
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="cli.py", description="SixAgents RSI 引擎")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def p(name, help_):
+        s = sub.add_parser(name, help=help_)
+        s.add_argument("--project", required=True, help="项目目录")
+        s.add_argument("--skill-dir", default=None, help="skill 目录，默认按本文件位置推算")
+        s.add_argument("--tasks-root", default=None, help="密封载荷的根目录，默认是仓库下的 tasks/")
+        return s
+
+    p("next", "拿下一步 TaskSpec 或停点").add_argument("--redo", metavar="TASK", help="把用尽重试的任务重新发出")
+    p("submit", "交回执").add_argument("--task", required=True)
+    st = p("status", "看状态")
+    st.add_argument("--events", type=int, default=0, help="同时列出最近 N 条事件")
+    p("render", "生成 STATE.md")
+    p("verify", "校验事件日志和工具层指纹").add_argument("--audit", action="store_true", help="同时重跑评测器审计（只报告，不记）")
+    p("metrics", "算内环度量")
+
+    a = p("approve-contract", "【人跑】批契约")
+    a.add_argument("--approver", required=True)
+    a = p("add-budget", "【人跑】追加机时")
+    a.add_argument("--minutes", type=int, required=True)
+    a.add_argument("--approver", required=True)
+    a.add_argument("--reason", default="")
+    a = p("stop", "【人跑】叫停内环")
+    a.add_argument("--approver", required=True)
+    a.add_argument("--reason", default="未写原因")
+    p("resume", "【人跑】收口后回内环").add_argument("--approver", required=True)
+    p("deliver", "【人跑】终验没过，如实交付").add_argument("--approver", required=True)
+
+    a = p("audit", "【人跑】评测器审计")
+    a.add_argument("--allow-legacy", action="store_true", help="允许回放用的 legacy_metrics 适配器")
+    a.add_argument("--approver", default="human")
+
+    a = p("seal", "【人跑】登记密封载荷")
+    a.add_argument("--payload", required=True)
+    a.add_argument("--file", required=True)
+
+    a = sub.add_parser("vault-eval", help="【Executor 跑】密封评测，只返回分数")
+    a.add_argument("--project", required=True)
+    a.add_argument("--skill-dir", default=None)
+    a.add_argument("--tasks-root", default=None)
+    a.add_argument("--payload", required=True)
+    a.add_argument("--endpoint", required=True, help="OpenAI 兼容的 completions 地址")
+    a.add_argument("--trial", required=True, help="试次编号")
+
+    a = p("proposal", "【人跑】提案的批准、撤销、发布")
+    a.add_argument("action", choices=["approve", "revoke", "release", "transfer-check", "list"])
+    a.add_argument("--id", default=None)
+    a.add_argument("--approver", default="human")
+    a.add_argument("--note", default="未写原因")
+
+    a = p("experience", "【人跑】经验库")
+    a.add_argument("action", choices=["invalidate", "list"])
+    a.add_argument("--id", default=None)
+    a.add_argument("--reason", default="未写原因")
+    return ap
+
+
+def _emit(obj, code=0):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    print(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
+    return code
+
+
+def main(argv=None) -> int:
+    try:
+        a = build_parser().parse_args(argv)
+    except SystemExit as ex:  # argparse 的帮助和报错
+        return int(ex.code or 0)
+
+    if a.cmd == "vault-eval":
+        try:
+            ctx = project_mod.Project(a.project, a.skill_dir, a.tasks_root)
+            ctx.require_contract()
+            try:
+                v = vault_mod.Vault(ctx.tasks_root)
+                try:
+                    return _emit(v.evaluate(ctx, a.trial, a.payload, a.endpoint))
+                finally:
+                    v.close()
+            finally:
+                ctx.close()
+        except Exception as ex:
+            return _emit({"ok": False, "error": str(ex)}, 2)
+
+    if a.cmd in HUMAN_ONLY:
+        print("提示：这条命令由人执行，agent 不跑。", file=sys.stderr)
+
+    try:
+        ctx = project_mod.Project(a.project, a.skill_dir, a.tasks_root)
+    except Exception as ex:
+        return _emit({"ok": False, "error": str(ex)}, 2)
+    try:
+        if a.cmd == "seal":
+            v = vault_mod.Vault(ctx.tasks_root)
+            try:
+                return _emit(v.seal(a.payload, a.file, "human"))
+            finally:
+                v.close()
+        if a.cmd == "resume":
+            return _emit({"ok": True, "status": flow.resume(ctx, a.approver)})
+        if a.cmd == "deliver":
+            return _emit({"ok": True, "status": flow.deliver(ctx, a.approver)})
+        ctx.require_contract()
+        if a.cmd == "next":
+            if a.redo:
+                flow.redo(ctx, a.redo)
+            return _emit(flow.next_task(ctx))
+        if a.cmd == "submit":
+            out = flow.submit(ctx, a.task)
+            return _emit(out, 0 if out["ok"] else 2)  # 被拒时退出码非零，驱动脚本不用解析输出也知道
+        if a.cmd == "status":
+            out = flow.summary(ctx)
+            out["tasks"] = [dict(r) for r in ctx.reg.all("SELECT task_id, kind, ref, status, attempts FROM tasks ORDER BY rowid")]
+            if a.events:
+                out["events"] = []
+                for r in ctx.reg.all("SELECT seq, at, actor, kind, ref, detail FROM events ORDER BY seq DESC LIMIT ?", a.events):
+                    e = dict(r)
+                    e["detail"] = jload(e["detail"])
+                    out["events"].append(e)
+            return _emit(out)
+        if a.cmd == "render":
+            return _emit({"ok": True, "path": str(render_mod.render(ctx))})
+        if a.cmd == "verify":
+            live = ctx.reg.all("SELECT trial_id, card_sha256 FROM trials WHERE card_sha256 IS NOT NULL AND card_sha256!=''"
+                               " AND status IN ('planned','prepared','deferred','leased','running')")
+            changed = [t["trial_id"] for t in live
+                       if not (ctx.trial_dir(t["trial_id"]) / "card.yaml").is_file()
+                       or util.sha256_file(ctx.trial_dir(t["trial_id"]) / "card.yaml") != t["card_sha256"]]
+            out = {"chain_broken": ctx.reg.verify_chain(), "chain_keyed": util.chain_keyed(),
+                   "tail_removed": not ctx.reg.head_ok(),
+                   "harness_ok": ctx.reg.meta_get("harness_sha256") in (None, ctx.harness),
+                   "cards_changed": changed, "audit_ok": common.audit_ok(ctx)}
+            out["ok"] = not (out["chain_broken"] or out["tail_removed"] or changed) and out["harness_ok"] and out["audit_ok"]
+            return _emit(out)
+        if a.cmd == "metrics":
+            return _emit(metrics_mod.compute(ctx))
+        if a.cmd == "approve-contract":
+            return _emit({"ok": True, "status": flow.approve_contract(ctx, a.approver)})
+        if a.cmd == "add-budget":
+            return _emit({"ok": True, "budget": flow.add_budget(ctx, a.minutes, a.approver, a.reason)})
+        if a.cmd == "stop":
+            return _emit({"ok": True, "status": flow.request_stop(ctx, a.approver, a.reason)})
+        if a.cmd == "audit":
+            return _emit(audit_mod.run(ctx, a.approver, a.allow_legacy))
+        if a.cmd == "proposal":
+            if a.action == "approve":
+                return _emit(proposals.approve(ctx, a.id, a.approver))
+            if a.action == "revoke":
+                return _emit(proposals.revoke(ctx, a.id, a.approver, a.note))
+            if a.action == "release":
+                return _emit(proposals.release(ctx, a.id, a.approver))
+            if a.action == "transfer-check":
+                return _emit(proposals.transfer_check(ctx))
+            return _emit(proposals.pending(ctx))
+        if a.cmd == "experience":
+            if a.action == "invalidate":
+                exp_mod.invalidate(ctx, a.id, a.reason)
+                return _emit({"ok": True, "id": a.id})
+            rows = ctx.reg.all("SELECT experience_id, kind, statement, status, stats FROM experiences ORDER BY rowid")
+            return _emit([dict(r, stats=json.loads(r["stats"] or "{}")) for r in rows])
+    except Exception as ex:
+        viol = getattr(ex, "violations", None)
+        return _emit({"ok": False, "error": str(ex), "violations": viol}, 2)
+    finally:
+        ctx.close()
+    return _emit({"ok": False, "error": "没有这个命令"}, 2)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
