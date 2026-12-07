@@ -794,6 +794,19 @@ class ReportAndCliTest(EnvCase):
         self.assertEqual((v["ok"], v["chain_broken"], v["tail_removed"]), (False, [], True))
         self.assertEqual(self.cli("vault-eval", "--payload", "nope", "--endpoint", "http://127.0.0.1:1/x", "--trial", "t1", project=p)[1]["ok"], False)
 
+    def test_cli_approves_a_new_contract_version(self):
+        """契约改版后，CLI 的 approve-contract 不能被前置哈希检查挡住。"""
+        p = self.project("bump")
+        self.assertTrue(self.cli("approve-contract", "--approver", "boss", project=p)[1]["ok"])
+        c = F.base_contract(version=2)
+        c["workload"]["output_len"] = 201
+        F.write(p.contract_path(), c)
+        code, out = self.cli("approve-contract", "--approver", "boss", project=p)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["status"]["phase"], "setup")
+        self.assertTrue(p.reg.meta_get("baseline_pending"))
+        self.assertEqual(p.reg.meta_get("contract_version"), 2)
+
     def test_cli_stops_at_audit_only_when_the_contract_lists_it(self):
         """评测器审计默认不是必停点。契约的必停点里列了 audit，上机前才要求一条通过的审计。"""
         stops = F.base_contract()["autonomy"]["mandatory_stops"] + ["audit"]

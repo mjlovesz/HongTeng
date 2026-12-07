@@ -17,13 +17,13 @@ class WebTest(EnvCase):
         self.assertTrue(index.is_file())
         self.assertEqual(before, after)  # 渲染是只读的，不发任务、不跳状态
         text = index.read_text(encoding="utf-8")
-        for word in ("总体进展", "现在在做什么", tid, "系统怎么运转"):
+        for word in ("结论", "走到哪一步", "现在在做什么", tid, "系统怎么运转"):
             self.assertIn(word, text)
         stage = (self.ctx.root / "web" / "stages" / "1.html").read_text(encoding="utf-8")
-        for word in ("这个阶段在干什么", "为什么这样做", "什么算成功", "当前进展"):
+        for word in ("这个阶段怎么运转", "为什么这样做", "什么算成功", "当前进展"):
             self.assertIn(word, stage)
         trial = (self.ctx.root / "web" / "trials" / (tid + ".html")).read_text(encoding="utf-8")
-        for word in ("为什么做这个实验", "预期对实际", "数据有效性门禁", "裁定"):
+        for word in ("候选提案", "为什么做这个实验", "预期对实际", "数据有效性门禁", "裁定"):
             self.assertIn(word, trial)
         about = (self.ctx.root / "web" / "about.html").read_text(encoding="utf-8")
         for word in ("谁在做哪些事", "三个信任区", "一次循环"):

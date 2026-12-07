@@ -5,7 +5,7 @@
 生成：
   index.html          总体进展：阶段、指标、预算、当前任务、试次、最近事件
   stages/0..4.html     每个阶段在干什么、为什么这样做、成功标准、当前进展
-  trials/<id>.html     单个试次：卡、预期对实际、门禁、裁定、运行记录
+  trials/<id>.html     单个试次：候选提案、每次尝试、卡、预期对实际、门禁、裁定、运行记录
   about.html           系统说明：谁在做哪些事、一次循环怎么走、信任区与命令
 
 页面不引用外部资源，双击 index.html 就能看。所有数从注册表和共享库读，手写的
@@ -13,14 +13,16 @@
 """
 import html
 import json
+import re
 import sqlite3
-from collections import Counter
 from pathlib import Path
 
+from engine import chain as chain_mod
 from engine import common
 from engine import flow
 from engine import metrics as metrics_mod
 from engine import scheduler
+from engine import util
 from engine.registry import jload
 
 PHASES = [
@@ -113,6 +115,7 @@ EVENT_CN = {
     "scored": "评分完成", "lease_granted": "发放卡槽", "lease_released": "释放卡槽",
     "final_verified": "终验通过", "final_failed": "终验没过", "vault_query": "密封查询",
     "distilled": "蒸馏完成", "final_reviewed": "组合卡已审", "proposal_released": "提案已发布",
+    "harness_waived": "豁免工具层检查",
 }
 
 CSS = """
@@ -173,6 +176,12 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .callout.bad{border-left-color:var(--bad)}
 .callout .k{color:var(--dim);font-size:12px;letter-spacing:.04em;margin-bottom:2px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0 20px}
+details.pool{margin:6px 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px 14px}
+details.pool>summary{cursor:pointer;color:var(--dim);font-size:13px;padding:4px 0}
+details.pool h3{margin:8px 0 4px}
+p.lead{color:var(--txt);font-size:14px;margin:4px 0 14px}
+.flowmap{overflow-x:auto;margin:10px 0 18px;border:1px solid var(--line);border-radius:10px}
+.flowmap svg{display:block;width:100%;height:auto;min-width:820px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
 .kpi .k{color:var(--dim);font-size:12px}
 .kpi .v{font-size:25px;font-weight:650;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -226,6 +235,12 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tag-row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0}
 .event td{font-size:12.5px}
 .event .t{color:var(--dim);white-space:nowrap}
+.chain td{font-size:12.8px}
+.chain .who{white-space:nowrap}
+.chain .chan{white-space:nowrap}
+.chain .purpose{font-weight:600}
+.chain .note{color:var(--dim);font-size:11.5px;margin-top:2px}
+.chain tr.group-top td{border-top:2px solid var(--line)}
 .exp-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:0 0 9px}
 .exp-card .id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:13px}
 .exp-card .st{font-size:13px;margin-top:4px}
@@ -401,6 +416,139 @@ def _sealed_payloads(ctx) -> dict:
         return {}
 
 
+def _vault_queries(ctx, ids) -> dict:
+    ids = [i for i in ids if i]
+    p = Path(ctx.tasks_root) / "vault" / "vault.db"
+    if not ids or not p.is_file():
+        return {}
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % p.as_posix(), uri=True)
+        con.row_factory = sqlite3.Row
+        try:
+            marks = ",".join("?" * len(ids))
+            return {r["query_id"]: dict(r) for r in con.execute(
+                "SELECT * FROM queries WHERE query_id IN (%s)" % marks, ids).fetchall()}
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return {}
+
+
+def _wp_scores(ctx, tid, run_id=None) -> dict:
+    if run_id:
+        rows = ctx.reg.all("SELECT metric, median, lo, hi FROM scores WHERE trial_id=? AND run_id=? AND scope='work_point'",
+                           tid, run_id)
+    else:
+        rows = ctx.reg.all("SELECT metric, median, lo, hi FROM scores WHERE trial_id=? AND scope='work_point'", tid)
+    return {r["metric"]: dict(r) for r in rows}
+
+
+def _accuracy_line(ctx, run_row, base_run=None) -> str:
+    """精度一行：小集、中集、全量，带基线与容差。只给分数和题数，不给 query 编号。"""
+    acc = jload(run_row["accuracy"]) if run_row and run_row.get("accuracy") else {}
+    if not isinstance(acc, dict) or not acc:
+        return "—"
+    base = jload(base_run["accuracy"]) if base_run and base_run.get("accuracy") else {}
+    base = base if isinstance(base, dict) else {}
+    acc_c = ctx.contract.get("accuracy") or {}
+    parts = []
+    small = acc.get("small") or {}
+    if small.get("n"):
+        n = int(small["n"])
+        got = round(float(small.get("score") or 0) * n)
+        b = (base.get("small") or {})
+        bn = int(b.get("n") or 0)
+        bgot = round(float(b.get("score") or 0) * bn) if bn else None
+        tol = (acc_c.get("small_set") or {}).get("max_drop_items")
+        if bgot is not None:
+            parts.append("小集 %d/%d（基线 %d，容差 %s）" % (got, n, bgot, tol if tol is not None else "—"))
+        else:
+            parts.append("小集 %d/%d" % (got, n))
+    qs = _vault_queries(ctx, [acc.get("mid_query"), acc.get("full_query")])
+    bqs = _vault_queries(ctx, [base.get("mid_query"), base.get("full_query")])
+    for label, key, tol_key in (("中集", "mid_query", "mid_set_max_drop_items"),
+                                ("全量", "full_query", "full_set_max_drop_items")):
+        q = qs.get(acc.get(key))
+        if not q:
+            continue
+        b = bqs.get(base.get(key))
+        tol = acc_c.get(tol_key)
+        if b:
+            parts.append("%s %d/%d（基线 %d，容差 %s）" % (label, q["correct"], q["n"], b["correct"],
+                                                          tol if tol is not None else "—"))
+        else:
+            parts.append("%s %d/%d" % (label, q["correct"], q["n"]))
+    return "；".join(parts) if parts else "—"
+
+
+def _latest_run(ctx, tid):
+    r = ctx.reg.one("SELECT * FROM runs WHERE trial_id=? ORDER BY rowid DESC LIMIT 1", tid)
+    return dict(r) if r else None
+
+
+def _conclusion_block(ctx, s) -> str:
+    """总览第一屏：目标达没达成、交付了什么、差距多大、机时花在哪。"""
+    c = ctx.contract
+    base_met = ((s.get("champion") or {}).get("metrics")) or {}
+    fin = ctx.reg.one("SELECT * FROM finals ORDER BY id DESC LIMIT 1")
+    fin = dict(fin) if fin else None
+    final_met, final_key, final_run = {}, None, None
+    if fin:
+        final_key = "final-%d" % fin["id"]
+        final_met = _wp_scores(ctx, final_key, fin["run_id"]) or _wp_scores(ctx, final_key)
+        final_run = _latest_run(ctx, final_key)
+    shown = final_met or base_met
+    as_is = bool(ctx.reg.meta_get("delivered_as_is"))
+
+    primary = _primary(ctx)
+    sla = (c.get("goal") or {}).get("sla") or {}
+    labels = {"qps_per_card": "单卡 QPS", "ttft_ms": "TTFT 中位 ms", "tpot_ms": "TPOT 中位 ms"}
+
+    def med(met, m):
+        v = (met.get(m) or {}).get("median")
+        return v
+
+    rows = []
+    if fin:
+        st = {"failed": "终验没过" + ("，按如实交付" if as_is else ""),
+              "approved": "终验通过", "planned": "待终验"}.get(fin["status"], fin["status"])
+        rows.append(["交付状态", esc(st + ("；champion 仍是基线 " + (s.get("champion") or {}).get("baseline_trial", "")
+                                          if fin["status"] == "failed" else ""))])
+    else:
+        rows.append(["交付状态", "内环进行中，还没有终验"])
+    for m in ("qps_per_card", "ttft_ms", "tpot_ms"):
+        b, f = med(base_met, m), med(shown, m)
+        if b is None and f is None:
+            continue
+        if f is not None and b:
+            pct = (f / b - 1) * 100 if m == "qps_per_card" else (1 - f / b) * 100
+            change = ("改善 %.2f%%" % pct) if pct >= 0 else ("恶化 %.2f%%" % -pct)
+        else:
+            change = "—"
+        tail = ""
+        if m in sla and f is not None:
+            tail = "；SLA %s，%s" % (_fmt_metric(m, sla[m]),
+                                    "未达（差 %.1f 倍）" % (f / sla[m]) if f > sla[m] else "达标")
+        rows.append([esc(labels[m]), "%s → %s（%s）%s" % (_fmt_metric(m, b), _fmt_metric(m, f), change, tail)])
+    base_tid = (s.get("champion") or {}).get("baseline_trial") or ""
+    base_run = _latest_run(ctx, base_tid) if base_tid else None
+    acc = _accuracy_line(ctx, final_run, base_run) if final_run else _accuracy_line(ctx, base_run)
+    if acc != "—":
+        rows.append(["精度", esc(acc)])
+    budget = s["budget"]
+    rows.append(["机时", "已用 %.0f / 批准 %.0f 分钟（剩余 %.0f）" % (
+        budget["used_minutes"], budget["approved_minutes"], budget["remaining_minutes"])])
+    adopted = s.get("adopted") or []
+    if adopted:
+        rows.append(["采纳", esc("、".join(adopted))])
+    out = ['<h2>结论</h2>', table(["项", "结果"], rows)]
+    if fin and fin["status"] == "failed":
+        out.append('<div class="callout"><div class="k">怎么读这页</div>'
+                   '先看上面这张表：QPS 有没有涨、SLA 差多少、精度掉没掉、机时剩多少。'
+                   '下面是过程和证据，用来查为什么。</div>')
+    return "".join(out)
+
+
 # ---------------- 状态整理 ----------------
 
 def _phase_index(phase) -> int:
@@ -476,6 +624,17 @@ def _gain_pct(ctx, metric, value) -> float:
     return (float(base) - float(value)) * sgn / float(base) * 100.0
 
 
+def _sla_missed_text(sm) -> str:
+    """基线的 SLA 未达标状态，翻成一句人话。"""
+    if not isinstance(sm, dict):
+        return ""
+    vals = sm.get("values") or {}
+    lims = sm.get("limits") or {}
+    parts = ["%s 实测 %s，SLA 上限 %s" % (m, fmt(vals.get(m)), fmt(lims.get(m)))
+             for m in (sm.get("metrics") or [])]
+    return "；".join(parts)
+
+
 def _goal_text(ctx) -> str:
     c = ctx.contract
     primary = c["goal"]["primary"]
@@ -537,21 +696,380 @@ def _phase_rows(ctx, s) -> list:
     return out
 
 
+# ---------------- 交互链 ----------------
+
+# 引擎事件里能当“一次传输”看的种类。状态跳转、候选准入这些内部动作不上链，免得一条实验刷十几行。
+CHAIN_EVENT_KINDS = {
+    "contract_approved", "survey", "task_issued", "submit_accepted", "submit_rejected", "submit_exception",
+    "lease_granted", "scored", "champion_set", "inner_stopped", "card_approved", "card_rejected",
+    "verdict", "vault_query", "final_planned", "final_reviewed", "final_verified", "final_abandoned",
+    "outer_started", "distilled", "project_complete", "budget_added", "stop_requested", "resumed",
+    "delivered_as_is", "task_redo", "stale_trials_rejected", "experience_invalidated", "evaluator_audit",
+    "scorer_exception", "harness_waived",
+}
+
+CHAIN_STAGES = ("立项", "立项执行：基线", "内环", "收口", "外环")
+
+
+def _seconds(a, b):
+    if not a or not b:
+        return None
+    try:
+        return int((util.parse_time(b) - util.parse_time(a)).total_seconds())
+    except (TypeError, ValueError):
+        return None
+
+
+def _duration(sec) -> str:
+    if sec is None:
+        return "—"
+    if sec < 0:
+        sec = 0
+    if sec < 60:
+        return "%d 秒" % sec
+    if sec < 3600:
+        return "%d 分 %02d 秒" % (sec // 60, sec % 60)
+    if sec < 86400:
+        return "%d 小时 %02d 分" % (sec // 3600, sec % 3600 // 60)
+    return "%d 天 %02d 小时" % (sec // 86400, sec % 86400 // 3600)
+
+
+def _gap(prev_at, at) -> str:
+    sec = _seconds(prev_at, at)
+    if sec is None:
+        return "—"
+    if sec < 60:
+        return "+%ds" % sec
+    if sec < 3600:
+        return "+%dm%02ds" % (sec // 60, sec % 60)
+    if sec < 86400:
+        return "+%dh%02dm" % (sec // 3600, sec % 3600 // 60)
+    return "+%dd%02dh" % (sec // 86400, sec % 86400 // 3600)
+
+
+def _chain_time(s) -> str:
+    s = str(s or "").replace("T", " ")
+    return s[5:19] if len(s) >= 19 else s
+
+
+def _chain_stage_of_task(kind, ref, trials) -> str:
+    if kind == "survey":
+        return "立项"
+    if kind in ("plan_final", "review_final", "execute_final"):
+        return "收口"
+    if kind == "distill":
+        return "外环"
+    if kind == "execute":
+        return "立项执行：基线" if trials.get(ref) == "baseline" else "内环"
+    return "内环"
+
+
+def _chain_task_output(tasks, task_id) -> str:
+    spec = _dict((tasks.get(task_id) or {}).get("spec"))
+    return (spec.get("output") or {}).get("path") or ("tasks/%s.json" % task_id)
+
+
+def _auto_item(kind, d, ref, seq, at, actor, trials, tasks):
+    """把一个引擎事件翻成链上的一行：从谁、到谁、载体、目的、传了什么、结果、落在哪、环节。"""
+    task = tasks.get(ref) or {}
+    tk = task.get("kind")
+    if kind == "contract_approved":
+        return ("人:" + str(d.get("approver") or actor.split(":", 1)[-1]), "引擎", "命令",
+                "批准契约 v%s" % d.get("version"), "contract.yaml + 工具层指纹",
+                "契约冻结；口径变了，重算基线" if d.get("rebaseline") else "契约冻结",
+                "contract.yaml", "立项")
+    if kind == "survey":
+        return ("Executor", "引擎", "产出文件", "环境摸底", "env.json（只读）",
+                "空闲卡 %s 张，容器 %s" % (d.get("cards_free"), d.get("container")), "env.json", "立项")
+    if kind == "task_issued":
+        return ("引擎", "主会话", "任务书", "下发任务书",
+                "%s · %s%s" % (ref, d.get("role") or "", (" · " + str(d["ref"])) if d.get("ref") else ""),
+                "任务书已写到磁盘，等派发", "tasks/%s.json" % ref,
+                _chain_stage_of_task(tk or d.get("kind"), d.get("ref"), trials))
+    if kind in ("submit_accepted", "submit_rejected"):
+        stage = _chain_stage_of_task(d.get("kind"), task.get("ref"), trials)
+        if kind == "submit_accepted":
+            result = "校验通过，状态往前走"
+        else:
+            result = "退回（第 %s 次）：%s" % (d.get("attempts"), "；".join(d.get("violations") or [])[:120])
+        return ("主会话", "引擎", "命令", "交回执 %s" % ref, "%s · 输出文件" % (d.get("kind") or ""),
+                result, _chain_task_output(tasks, ref) if task else ("tasks/%s.json" % ref), stage)
+    if kind == "submit_exception":
+        return ("主会话", "引擎", "命令", "交回执 %s" % ref, "回执 + 输出文件",
+                "引擎异常：%s" % d.get("error"), _chain_task_output(tasks, ref), "内环")
+    if kind == "lease_granted":
+        return ("引擎", "调度器", "注册表", "发放卡槽", "%s，批准 %s 分钟" % (d.get("slot_id"), d.get("approved_minutes")),
+                "试次 %s 可以上机" % ref, "state.db",
+                "立项执行：基线" if trials.get(ref) == "baseline" else "内环")
+    if kind == "scored":
+        why = ("；".join(d.get("reasons") or [])[:100] + "；") if d.get("reasons") else ""
+        return ("引擎", "主会话", "注册表", "评分与门禁", "run %s" % d.get("run_id"),
+                "%s%s，%s 分钟" % ("可采纳" if d.get("eligible") else "不可采纳", why, d.get("minutes") or "?"),
+                "state.db", "内环")
+    if kind == "champion_set":
+        return ("引擎", "注册表", "注册表", "定 champion", ref,
+                "champion v%s 生效" % d.get("version"), "state.db", "立项")
+    if kind == "inner_stopped":
+        return ("引擎", "主会话", "注册表", "内环停止", STOP_CN.get(d.get("reason"), (d.get("reason"), ""))[0],
+                "进入收口；已发出的上机任务跑完归档", "state.db", "内环")
+    if kind in ("card_approved", "card_rejected"):
+        return ("Reviewer", "引擎", "产出文件", "审实验卡", ref,
+                "通过" if kind == "card_approved" else "打回",
+                "trials/%s/review.yaml" % ref, "内环")
+    if kind == "verdict":
+        return ("Reviewer", "引擎", "产出文件", "裁定", ref,
+                "%s，归因 %s" % ("采纳" if d.get("adopt") else "不采纳",
+                                ATTR_CN.get(d.get("attribution"), d.get("attribution"))),
+                "trials/%s/verdict.yaml" % ref, "内环")
+    if kind == "vault_query":
+        n = d.get("n") or 0
+        score = (float(d.get("correct") or 0) / n) if n else 0.0
+        return ("密封库", "主会话", "命令", "密封评测", "%s（%s）" % (d.get("payload"), ref),
+                "答对 %s / %s = %.4f" % (d.get("correct"), n, score), "state.db",
+                "立项执行：基线" if trials.get(ref) == "baseline" else "内环")
+    if kind == "final_planned":
+        return ("Strategist", "引擎", "产出文件", "写组合卡", "、".join(d.get("trial_ids") or []) or "—",
+                "组合卡写好，等审", "final/plan.yaml", "收口")
+    if kind == "final_reviewed":
+        return ("Reviewer", "引擎", "产出文件", "审组合卡", ref,
+                "已批准" if d.get("approved") else "打回", "final/review.yaml", "收口")
+    if kind == "final_verified":
+        return ("Executor", "引擎", "产出文件", "独立终验", ref,
+                "通过" if d.get("passed") else "没过：%s" % "；".join(d.get("reasons") or []),
+                "final/run.yaml", "收口")
+    if kind == "final_abandoned":
+        return ("人:" + str(d.get("by") or "?"), "注册表", "命令", "终验作废", ref,
+                "回内环重做", "state.db", "收口")
+    if kind == "outer_started":
+        return ("引擎", "主会话", "注册表", "进入外环", "如实交付" if d.get("as_is") else "正常收口",
+                "开始蒸馏", "state.db", "外环")
+    if kind == "distilled":
+        return ("Distiller", "引擎", "产出文件", "蒸馏经验", "%s 条提案" % d.get("proposals"),
+                "提案已写，等人批", "distill/proposals.yaml", "外环")
+    if kind == "project_complete":
+        return ("引擎", "主会话", "注册表", "项目完成", "如实交付" if d.get("as_is") else "终验通过",
+                "交付，等下一个项目", "STATE.md", "外环")
+    if kind == "budget_added":
+        return (str(actor), "引擎", "命令", "追加机时", "%s 分钟，%s" % (d.get("minutes"), d.get("reason") or "未写原因"),
+                "预算账本更新", "state.db", "项目管理")
+    if kind == "stop_requested":
+        return (str(actor), "引擎", "命令", "叫停内环", d.get("reason") or "未写原因",
+                "设了停止请求", "state.db", "内环")
+    if kind == "resumed":
+        return (str(actor), "引擎", "命令", "回内环", "—", "计数器清零，失败的终验作废", "state.db", "收口")
+    if kind == "delivered_as_is":
+        return (str(actor), "引擎", "命令", "如实交付", d.get("reason") or "—", "champion 不动，标明未经终验",
+                "state.db", "收口")
+    if kind == "task_redo":
+        return (str(actor), "引擎", "命令", "重发任务", ref, "任务回到已发出", "tasks/%s.json" % ref, "内环")
+    if kind == "stale_trials_rejected":
+        return ("引擎", "注册表", "注册表", "口径变更作废旧试次", "、".join(d.get("trial_ids") or []),
+                "按新基线重提候选", "state.db", "立项")
+    if kind == "experience_invalidated":
+        return (str(actor), "经验库", "命令", "作废经验", ref, d.get("reason") or "—",
+                "experience/library.db", "外环")
+    if kind == "evaluator_audit":
+        return (str(actor), "引擎", "命令", "评测器审计", "内置攻击清单",
+                "通过" if d.get("passed") else "没过：%s" % _detail(d.get("failures")), "state.db", "立项")
+    if kind == "scorer_exception":
+        return ("引擎", "主会话", "注册表", "评分异常", ref, str(d.get("error"))[:120], "state.db", "内环")
+    if kind == "harness_waived":
+        return (str(actor), "引擎", "命令", "豁免工具层检查", ref,
+                "租约后工具层变过，人批准复用这次测量数据：%s" % (d.get("reason") or "未写原因"),
+                "state.db", "立项执行：基线" if trials.get(ref) == "baseline" else "内环")
+    return None
+
+
+def _chain_auto(ctx) -> list:
+    trials = {r["trial_id"]: r["kind"] for r in ctx.reg.all("SELECT trial_id, kind FROM trials")}
+    tasks = {r["task_id"]: dict(r) for r in ctx.reg.all("SELECT task_id, kind, ref, spec FROM tasks")}
+    out = []
+    for r in ctx.reg.all("SELECT seq, at, actor, kind, ref, detail FROM events ORDER BY seq"):
+        if r["kind"] not in CHAIN_EVENT_KINDS:
+            continue
+        item = _auto_item(r["kind"], _dict(r["detail"]), r["ref"], r["seq"], r["at"], r["actor"], trials, tasks)
+        if not item:
+            continue
+        frm, to, channel, purpose, payload, result, artifact, stage = item
+        out.append({"at": r["at"], "time_note": None, "from": frm, "to": to, "channel": channel,
+                    "purpose": purpose, "payload": payload, "result": result, "artifact": artifact,
+                    "stage": stage, "source": "engine", "order": r["seq"], "event": r["kind"],
+                    "ref": r["ref"]})
+    return out
+
+
+def _chain_items(ctx) -> list:
+    items = []
+    for r in chain_mod.manual(ctx):
+        items.append({"at": r["at"], "time_note": r["time_note"], "from": r["from_who"], "to": r["to_who"],
+                      "channel": r["channel"], "purpose": r["purpose"], "payload": r["payload"],
+                      "result": r["result"], "artifact": r["artifact"], "stage": r["stage"],
+                      "task_id": r["task_id"], "source": "operator", "order": r["seq"]})
+    items += _chain_auto(ctx)
+
+    def key(it):
+        try:
+            t = util.parse_time(it["at"]).timestamp()
+        except (KeyError, TypeError, ValueError):
+            t = 0
+        return (t, 0 if it["source"] == "engine" else 1, it["order"])
+
+    items.sort(key=key)
+    prev = None
+    for n, it in enumerate(items, 1):
+        it["n"] = n
+        it["gap"] = _gap(prev, it.get("at"))
+        prev = it.get("at")
+    return items
+
+
+CHAIN_EVENT_STEP = {
+    "lease_granted": "上机", "scored": "评分", "verdict": "裁定", "vault_query": "密封评测",
+    "champion_set": "定 champion", "card_approved": "审卡", "card_rejected": "审卡",
+    "final_planned": "组合卡", "final_reviewed": "审组合卡", "final_verified": "终验",
+    "survey": "摸底",
+}
+
+CHAIN_EVENT_SUBJECT = {
+    "contract_approved": "契约", "inner_stopped": "内环停止", "outer_started": "外环",
+    "project_complete": "项目完成", "evaluator_audit": "评测器审计", "harness_waived": "工具层豁免",
+    "budget_added": "预算", "stop_requested": "叫停", "resumed": "回内环", "delivered_as_is": "如实交付",
+    "stale_trials_rejected": "口径变更", "distilled": "蒸馏",
+}
+
+
+def _chain_subject(it, trials, tasks) -> str:
+    """这一条属于哪条实验、哪个任务、哪一步。只写“内环”看不出是哪条消息，所以单列出来。"""
+    stage = str(it.get("stage") or "")
+    experiment = any(stage == s or stage.startswith(s) for s in ("立项", "立项执行：基线", "内环", "收口", "外环"))
+    text = " ".join(str(it.get(k) or "") for k in ("purpose", "payload", "artifact", "result"))
+    m = re.search(r"\bk\d{3}\b", text)
+    task_id = it.get("task_id") or ((m.group(0) if m else None) if experiment else None)
+    task = tasks.get(task_id) if task_id else None
+    ref = it.get("ref") or (task.get("ref") if task else None)
+    tid = ref if ref in trials else None
+    if tid is None and experiment:
+        m = re.search(r"\bt\d{3}\b", text)
+        if m and m.group(0) in trials:
+            tid = m.group(0)
+    if tid is None and "基线" in stage:
+        tid = next((k for k, v in trials.items() if v["kind"] == "baseline"), None)
+    if tid:
+        t = trials[tid]
+        step = TASK_CN.get(task["kind"], task["kind"]) if task else CHAIN_EVENT_STEP.get(it.get("event"))
+        out = '<a href="trials/%s.html">%s</a> · %s' % (esc(tid), esc(tid), esc(t["title"]))
+        if step:
+            out += ' · %s' % esc(step)
+        if task_id:
+            out += '（<code>%s</code>）' % esc(task_id)
+        return out
+    if ref and str(ref).startswith("final-"):
+        return '终验 <code>%s</code>' % esc(ref)
+    if task:
+        step = TASK_CN.get(task["kind"], task["kind"])
+        tail = (" · " + str(task["ref"])) if task.get("ref") else ""
+        return '%s%s（<code>%s</code>）' % (esc(step), esc(tail), esc(task_id))
+    if "契约" in text:
+        return '<span class="muted">项目级 · 契约</span>'
+    if "诊断" in stage:
+        if any(w in text for w in ("探测", "验证", "probe")):
+            return '<span class="muted">诊断探测 · 无任务书</span>'
+        return '<span class="muted">项目级 · 诊断</span>'
+    name = CHAIN_EVENT_SUBJECT.get(it.get("event"))
+    if name:
+        return '<span class="muted">项目级 · %s</span>' % esc(name)
+    return '<span class="muted">项目级</span>'
+
+
+def _chain_time_cell(it) -> str:
+    note = it.get("time_note")
+    mark = "~" if note and ("推定" in note or "未记录" in note) else ""
+    src = badge("引擎", "info") if it["source"] == "engine" else badge("主会话", "acc")
+    out = '<div class="who">%s%s</div>%s' % (esc(mark), esc(_chain_time(it.get("at"))), src)
+    if note:
+        out += '<div class="note">%s</div>' % esc(note)
+    return out
+
+
+def _chain_page(ctx) -> str:
+    s = flow.summary(ctx)
+    items = _chain_items(ctx)
+    body = [_head(ctx, "交互链", "每一次传输：从谁到谁、传了什么、结果、落在哪", s)]
+    if not items:
+        body.append('<div class="callout bad"><div class="k">还没有记录</div>'
+                    '引擎发出的任务、收回的回执、租约、评分、密封查询会自动出现在这里。'
+                    '派发消息、用户答复、子代理进度、质检、叫停子代理用 <code>transmit</code> 记一条。'
+                    '<pre><code>python -I engine/cli.py transmit --project %s \\\n'
+                    '  --from 主会话 --to Sub-1 --channel 派发消息 --stage 立项 \\\n'
+                    '  --purpose "派发摸底任务" --payload "tasks/k001.json" --result "子代理接手" --artifact tasks/k001.json'
+                    '</code></pre></div>' % esc(ctx.root))
+        return _page(ctx, "交互链", "chain", "".join(body), s)
+
+    auto = sum(1 for x in items if x["source"] == "engine")
+    man = len(items) - auto
+    span = _seconds(items[0]["at"], items[-1]["at"])
+    body.append('<div class="callout"><div class="k">%d 条交互 · 引擎事件 %d 条 · 主会话记录 %d 条</div>'
+                '首条 %s，末条 %s，跨度 %s。<br>'
+                '引擎事件从 <code>state.db</code> 的事件日志自动映射；主会话记录来自 <code>transmit</code> 命令。'
+                '两边都只用于展示，不参与评分和门禁。</div>'
+                % (len(items), auto, man, esc(_chain_time(items[0]["at"])),
+                   esc(_chain_time(items[-1]["at"])), esc(_duration(span))))
+
+    trials = {r["trial_id"]: dict(r) for r in ctx.reg.all("SELECT trial_id, title, kind FROM trials")}
+    tasks = {r["task_id"]: dict(r) for r in ctx.reg.all("SELECT task_id, kind, ref FROM tasks")}
+    headers = ["#", "时间", "环节", "对象", "从 → 到", "载体", "目的", "传了什么", "结果", "落在哪"]
+    rows = []
+    for it in items:
+        gap = it["gap"]
+        when = _chain_time_cell(it)
+        if gap not in ("—", ""):
+            when += '<div class="note">距上条 %s</div>' % esc(gap)
+        rows.append([
+            '<span class="muted">%s</span>' % it["n"],
+            when,
+            badge(it.get("stage") or "未标注", "dim"),
+            _chain_subject(it, trials, tasks),
+            '<span class="who">%s → %s</span>' % (esc(it["from"]), esc(it["to"])),
+            '<span class="chan">%s</span>' % esc(it["channel"] or "—"),
+            '<span class="purpose">%s</span>' % esc(it["purpose"]),
+            esc(it["payload"] or "—"),
+            esc(it["result"] or "—"),
+            ('<code>%s</code>' % esc(it["artifact"])) if it["artifact"] else '<span class="muted">—</span>',
+        ])
+    body.append(table(headers, rows, cls="chain"))
+
+    body.append('<div class="panel"><h2 class="plain">怎么补记</h2>'
+                '<p class="small">引擎看不见的传输用 <code>transmit</code> 记。补历史用 <code>--at</code> 写发生时间，'
+                '<code>--time-note 推定</code> 说明时间不是精确记录；批量补记用 <code>--file 链路.json</code>，'
+                '<code>key</code> 相同的条目跳过，重跑不会重复。</p>'
+                '<p class="small muted">每条尽量带 <code>--task k00N</code>：页面靠它显示属于哪条实验、哪一步'
+                '（写卡 / 上机 / 裁定）。只写环节看不出是哪条消息。环节按 <code>立项</code>、'
+                '<code>立项执行：基线</code>、<code>内环</code>、<code>收口</code>、<code>外环</code> 写；'
+                '时间前带 <code>~</code> 的是补记时标了推定的条目。</p></div>')
+    body.append('<div class="foot"><a href="index.html">回总览</a>　·　<a href="about.html">系统怎么运转</a>'
+                '　·　由 <code>engine/webview.py</code> 从 <code>state.db</code> 生成</div>')
+    return _page(ctx, "交互链", "chain", "".join(body), s)
+
+
 # ---------------- 页面骨架 ----------------
 
 def _nav(ctx, active, s) -> str:
+    # 子目录页面（stages/、trials/）里的相对链接要多退一层，否则会解析成
+    # stages/stages/1.html 或 trials/stages/1.html
+    prefix = "../" if (active.startswith("stage") or active in ("trial", "trials")) else ""
     links = []
-    links.append('<a class="%s" href="index.html">总览</a>' % ("here" if active == "index" else ""))
+    links.append('<a class="%s" href="%sindex.html">总览</a>' % ("here" if active == "index" else "", prefix))
+    links.append('<a class="%s" href="%schain.html">交互链</a>' % ("here" if active == "chain" else "", prefix))
     links.append("<h2>阶段</h2>")
     for i, (key, name, _d) in enumerate(PHASES):
         state = _stage_state(ctx, s, i)
         dot = {"done": "done", "doing": "doing", "pause": "pause"}.get(state, "")
-        href = "stages/%d.html" % i
+        href = "%sstages/%d.html" % (prefix, i)
         cls = "here" if active == "stage%d" % i else ""
         links.append('<a class="%s" href="%s"><span class="dot %s"></span>%d %s</a>' % (cls, href, dot, i, esc(name)))
     links.append("<h2>说明</h2>")
-    links.append('<a class="%s" href="about.html">系统怎么运转</a>' % ("here" if active == "about" else ""))
-    links.append('<a href="trials/index.html">全部试次</a>')
+    links.append('<a class="%s" href="%sabout.html">系统怎么运转</a>' % ("here" if active == "about" else "", prefix))
+    links.append('<a href="%strials/index.html">全部试次</a>' % prefix)
     links.append('<div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：%s</div>'
                  % esc(ctx.root))
     return "".join(links)
@@ -576,6 +1094,8 @@ def _head(ctx, title, subtitle, s) -> str:
         bits.append(badge("内环停止：" + STOP_CN.get(s["inner_stop"], (s["inner_stop"], ""))[0], "bad"))
     if ch and ch["run_id"]:
         bits.append(badge("champion 已过终验", "ok"))
+    if isinstance(s.get("sla_missed"), dict) and s["sla_missed"].get("metrics"):
+        bits.append(badge("基线 SLA 未达标", "warn"))
     bits.append(badge("契约 v%s" % ctx.contract.get("version", "?"), "dim"))
     return ('<h1>%s</h1><div class="meta">%s</div><div class="muted small">%s</div>'
             % (esc(title), "".join(bits), esc(subtitle)))
@@ -604,45 +1124,19 @@ def _index(ctx) -> str:
     body = [_head(ctx, "%s · RSI 调优进展" % c["contract_id"],
                   _goal_text(ctx), s)]
 
+    # 第一屏：结论
+    body.append(_conclusion_block(ctx, s))
+
     # 阶段条
-    body.append('<h2>总体进展</h2>')
+    body.append('<h2>走到哪一步</h2>')
     body.append('<div class="phases">%s</div>' % "".join(_phase_rows(ctx, s)))
 
-    # 主指标 + 预算
-    body.append('<div class="hero">')
-    body.append('<div class="hero-main"><div class="k">主指标 %s · 当前 champion 工作点中位数</div>'
-                '<div class="v">%s <small>%s</small></div>'
-                '<div class="small">基线 %s（%s）'
-                '<span class="badge b-%s" style="margin-left:8px">相对基线 %+.1f%%</span>'
-                '<span class="badge b-%s">%s</span></div></div>'
-                % (esc(primary), fmt(med), esc(primary), fmt(base), rng(blo, bhi),
-                   gain_cls or "dim", gain, "ok" if (ch and ch.get("targets_met")) else "dim", esc(target_txt)))
-    body.append('<div class="hero-side">')
-    body.append('<div class="box"><div class="k">机时预算</div><div class="v">%.0f / %.0f 分钟</div>'
-                '<div class="bar"><i class="%s" style="width:%.1f%%"></i></div>'
-                '<div class="small muted">已用 %.0f，剩余 %.0f。只算实际占卡时间。</div></div>'
-                % (budget["used_minutes"], budget["approved_minutes"],
-                   "bad" if used_pct > 90 else "", min(used_pct, 100), budget["used_minutes"],
-                   budget["remaining_minutes"]))
-    body.append('<div class="box"><div class="k">工作点与 champion</div>'
-                '<div class="v">并发 %s · v%s</div><div class="small muted">%s</div></div>'
-                % (esc(s.get("work_point") or "—"), esc((ch or {}).get("version", "—")),
-                   "组合：%s%s" % ("、".join((ch or {}).get("trial_ids") or []) or "无",
-                                  "（已过终验）" if (ch or {}).get("verified_by_final") else "（未经终验）")))
-    body.append('</div></div>')
-
-    body.append('<div class="kpis">')
-    body.append('<div class="kpi"><div class="k">试次</div><div class="v">%d <small>/ %d</small></div>'
-                '<div class="s">采纳 / 已评分</div></div>' % (adopt, scored))
-    body.append('<div class="kpi"><div class="k">采纳率</div><div class="v">%.0f%%</div>'
-                '<div class="s">裁定为采纳 / 已评分</div></div>' % adoption)
-    body.append('<div class="kpi"><div class="k">连续无改进</div><div class="v">%s <small>/ %s</small></div>'
-                '<div class="s">到上限就停内环</div></div>' % (s.get("no_gain", 0), no_gain_cap))
-    body.append('<div class="kpi"><div class="k">连续空轮</div><div class="v">%s <small>/ %s</small></div>'
-                '<div class="s">到上限算无候选</div></div>' % (s.get("empty_rounds", 0), empty_cap))
-    body.append('<div class="kpi"><div class="k">未处理任务</div><div class="v">%s</div>'
-                '<div class="s">已发出、等回执</div></div>' % s.get("tasks_issued", 0))
-    body.append('</div>')
+    sm = s.get("sla_missed")
+    if isinstance(sm, dict) and sm.get("metrics"):
+        body.append('<div class="callout"><div class="k">基线 SLA 未达标，目标没有让</div>'
+                    '工作点取单卡 QPS 最高的并发 %s。%s。基线仍然有效；实验按相对改进和护栏判，'
+                    'SLA 在终验验收，没达到就如实交付并写清差距。</div>'
+                    % (esc(sm.get("work_point")), esc(_sla_missed_text(sm))))
 
     # 现在在做什么 + 循环
     body.append('<h2>现在在做什么</h2>')
@@ -676,6 +1170,9 @@ def _index(ctx) -> str:
                      esc(r["ref"] or "—"),
                      '<span class="muted small">%s</span>' % esc(_event_detail(r["kind"], _json(r["detail"])))])
     body.append(table(["#", "时间", "谁", "事件", "对象", "细节"], rows, cls="event"))
+    body.append('<p class="small muted"><a href="chain.html">看完整交互链</a>：每条传输的从谁到谁、传了什么、'
+                '结果、落在哪，带时间和间隔。引擎事件自动上链；派发、用户答复、质检、叫停子代理由主会话'
+                '用 <code>transmit</code> 记。</p>')
     body.append('<div class="foot">页面由 <code>engine/webview.py</code> 从 <code>state.db</code> 生成。'
                 '要重新生成：<code>python -I engine/cli.py web --project %s</code></div>' % esc(ctx.root))
     return _page(ctx, "%s · 总览" % c["contract_id"], "index", "".join(body), s)
@@ -683,10 +1180,17 @@ def _index(ctx) -> str:
 
 def _now_block(ctx, s) -> str:
     if s.get("phase") == "done":
-        return ('<h2 class="plain">项目完成</h2>'
-                '<p>内环、收口、外环都走完了。champion 已定，提案已发布或撤销，度量已写入。</p>'
-                '<p class="small muted">看 <a href="stages/4.html">阶段 4 · 完成</a> 的交付摘要；'
-                '下一个项目从发布后的 skill 版本开始。</p>')
+        as_is = bool(ctx.reg.meta_get("delivered_as_is"))
+        base_tid = (s.get("champion") or {}).get("baseline_trial") or "—"
+        if as_is:
+            head = "项目结束：终验没过，按如实交付"
+            line = ("champion 仍是基线 %s，没有更新；交付的是采纳项的实测收益与差距说明。" % esc(base_tid))
+        else:
+            head = "项目结束：champion 已通过终验"
+            line = "交付的是终验通过的组合版本。"
+        return ('<h2 class="plain">%s</h2><p>%s</p>'
+                '<p class="small muted">看 <a href="stages/4.html">阶段 4 · 完成</a> 的结论与度量；'
+                '下一个项目从发布后的 skill 版本开始。</p>' % (head, line))
     cur = _current_tasks(ctx)
     if cur:
         head = "等一个回执" if len(cur) == 1 else "等 %d 个回执" % len(cur)
@@ -816,12 +1320,8 @@ def _stage_page(ctx, i) -> str:
     key, name, desc = PHASES[i]
     txt = STAGE_TEXT[key]
     body = [_head(ctx, "阶段 %d · %s" % (i, name), desc, s)]
-    body.append('<div class="callout"><div class="k">这个阶段在干什么</div>%s</div>' % esc(txt["what"]))
-    body.append('<div class="two"><section class="panel"><h2 class="plain">为什么这样做</h2><p>%s</p></section>'
-                '<section class="panel"><h2 class="plain">什么算成功</h2><ul>%s</ul></section></div>'
-                % (esc(txt["why"]), "".join("<li>%s</li>" % esc(x) for x in txt["success"])))
-    body.append('<div class="callout why"><div class="k">什么时候停 / 交给谁</div>%s</div>' % esc(txt["stop"]))
 
+    # 先给进展与结果，再解释这个阶段怎么运转
     if key == "setup":
         body.append(_stage_setup(ctx, s))
     elif key == "inner":
@@ -833,15 +1333,77 @@ def _stage_page(ctx, i) -> str:
     else:
         body.append(_stage_done(ctx, s))
 
+    body.append('<h2>这个阶段怎么运转</h2>')
+    body.append('<div class="callout"><div class="k">在干什么</div>%s</div>' % esc(txt["what"]))
+    body.append('<div class="two"><section class="panel"><h2 class="plain">为什么这样做</h2><p>%s</p></section>'
+                '<section class="panel"><h2 class="plain">什么算成功</h2><ul>%s</ul></section></div>'
+                % (esc(txt["why"]), "".join("<li>%s</li>" % esc(x) for x in txt["success"])))
+    body.append('<div class="callout why"><div class="k">什么时候停 / 交给谁</div>%s</div>' % esc(txt["stop"]))
     body.append(_stage_tasks(ctx, key, s))
     body.append('<div class="foot"><a href="../index.html">回总览</a>　·　'
                 '<a href="../about.html">系统怎么运转</a></div>')
     return _page(ctx, "阶段 %d · %s" % (i, name), "stage%d" % i, "".join(body), s)
 
 
+def _fmt_metric(m, v) -> str:
+    if v is None:
+        return "—"
+    if m == "qps_per_card":
+        return "%.6f" % float(v)
+    if m in ("ttft_ms", "tpot_ms"):
+        return "%.2f" % float(v)
+    if m == "throughput_tok_s":
+        return "%.1f" % float(v)
+    return "%.4g" % float(v)
+
+
+def _stage_baseline(ctx, s) -> str:
+    """阶段 0 的核心产出是基线：性能数要在这里直接给出，不藏在试次页里。"""
+    reg = ctx.reg
+    ch = _champion(ctx)
+    out = ['<h3>基线</h3>']
+    rows = []
+    for t in reg.all("SELECT * FROM trials WHERE kind='baseline' ORDER BY rowid"):
+        rows.append(['<a href="../trials/%s.html"><code>%s</code></a>' % (esc(t["trial_id"]), esc(t["trial_id"])),
+                     status_badge(t["status"]),
+                     badge("当前基线", "ok") if ch and ch["baseline_trial"] == t["trial_id"] else "",
+                     esc(_short_time(t["created_at"]))])
+    out.append(table(["试次", "状态", "指针", "建立时间"], rows))
+    champ = s.get("champion") or {}
+    met = champ.get("metrics") or {}
+    if met:
+        labels = {"qps_per_card": "单卡 QPS", "ttft_ms": "TTFT ms", "tpot_ms": "TPOT ms",
+                  "throughput_tok_s": "输出吞吐 tok/s", "mtp_pct": "MTP 接受率 %"}
+        sla = (ctx.contract.get("goal") or {}).get("sla") or {}
+        rows = []
+        for m in ("qps_per_card", "ttft_ms", "tpot_ms", "throughput_tok_s"):
+            v = met.get(m)
+            if not v:
+                continue
+            lim = sla.get(m)
+            rows.append([esc(labels.get(m, m)), _fmt_metric(m, v.get("median")),
+                         "%s 到 %s" % (_fmt_metric(m, v.get("lo")), _fmt_metric(m, v.get("hi"))),
+                         ("SLA %s" % _fmt_metric(m, lim)) if lim is not None else "—"])
+        out.append('<div class="panel"><h2 class="plain">基线性能（工作点并发 %s，中位与波动带）</h2>%s</div>'
+                   % (esc(s.get("work_point") or "—"),
+                      table(["指标", "工作点中位", "波动范围", "SLA"], rows)))
+    else:
+        out.append('<p class="small muted">基线还没评分，性能数待出。</p>')
+    if ch:
+        out.append('<p class="small muted">champion v%s，工作点并发 %s。基线归档后，内环才有对照。</p>'
+                   % (esc(ch["version"]), esc(s.get("work_point") or "—")))
+    sm = s.get("sla_missed")
+    if isinstance(sm, dict) and sm.get("metrics"):
+        out.append('<div class="callout"><div class="k">基线 SLA 未达标</div>%s。'
+                   '工作点取单卡 QPS 最高的并发 %s，基线判为有效；SLA 在终验验收。</div>'
+                   % (esc(_sla_missed_text(sm)), esc(sm.get("work_point"))))
+    return "".join(out)
+
+
 def _stage_setup(ctx, s) -> str:
     reg = ctx.reg
     out = ['<h2>当前进展</h2>']
+    out.append(_stage_baseline(ctx, s))
     env = reg.meta_get("survey")
     if isinstance(env, dict):
         rows = [[esc(k), esc(_show(env.get(k)))] for k in ("cards_total", "cards_free", "memory_used_gb", "container",
@@ -872,19 +1434,6 @@ def _stage_setup(ctx, s) -> str:
                      esc(r.get("sha256", "")[:12] if r else "—"), esc(r.get("n") if r else "—")])
     out.append('<h3>密封载荷</h3>')
     out.append(table(["载荷", "状态", "哈希前缀", "题数"], rows))
-
-    rows = []
-    ch = _champion(ctx)
-    for t in reg.all("SELECT * FROM trials WHERE kind='baseline' ORDER BY rowid"):
-        rows.append(['<a href="../trials/%s.html"><code>%s</code></a>' % (esc(t["trial_id"]), esc(t["trial_id"])),
-                     status_badge(t["status"]),
-                     badge("当前基线", "ok") if ch and ch["baseline_trial"] == t["trial_id"] else "",
-                     esc(_short_time(t["created_at"]))])
-    out.append('<h3>基线</h3>')
-    out.append(table(["试次", "状态", "指针", "建立时间"], rows))
-    if ch:
-        out.append('<p class="small muted">champion v%s，工作点并发 %s。基线归档后，内环才有对照。</p>'
-                   % (esc(ch["version"]), esc(s.get("work_point") or "—")))
     return "".join(out)
 
 
@@ -910,14 +1459,10 @@ def _stage_inner(ctx, s) -> str:
     cand_cn = "，".join("%s %s" % (CAND_STATUS.get(r["status"], (r["status"], ""))[0], r["n"]) for r in cand) or "—"
     trials = reg.all("SELECT status, COUNT(*) AS n FROM trials WHERE kind='normal' GROUP BY status")
     trial_cn = "，".join("%s %s" % (TRIAL_STATUS.get(r["status"], (r["status"], ""))[0], r["n"]) for r in trials) or "—"
-    out.append('<div class="kpis">')
-    out.append('<div class="kpi"><div class="k">候选</div><div class="v">%s</div><div class="s">%s</div></div>'
-               % (sum(r["n"] for r in cand) if cand else 0, esc(cand_cn)))
-    out.append('<div class="kpi"><div class="k">普通试次</div><div class="v">%s</div><div class="s">%s</div></div>'
-               % (sum(r["n"] for r in trials) if trials else 0, esc(trial_cn)))
-    out.append('<div class="kpi"><div class="k">采纳</div><div class="v">%s</div><div class="s">裁定为采纳的试次</div></div>'
-               % len(s.get("adopted") or []))
-    out.append('</div>')
+    total_cand = sum(r["n"] for r in cand) if cand else 0
+    total_trial = sum(r["n"] for r in trials) if trials else 0
+    out.append('<p class="lead">候选 %s 条（%s）；普通试次 %s 个（%s）；采纳 %s 个。</p>'
+               % (total_cand, esc(cand_cn), total_trial, esc(trial_cn), len(s.get("adopted") or [])))
 
     curs = _now_kinds(ctx)
     steps = [("propose", "提案"), ("plan_card", "写卡"), ("review_card", "审卡"), ("implement", "实现"),
@@ -933,19 +1478,33 @@ def _stage_inner(ctx, s) -> str:
                '<p class="small muted">卡在写卡前冻结哈希；审卡只能通过或打回，不能改卡；'
                '门禁没过标无效，不判收益；裁定只能收窄机器判定，不能放宽。</p></div>' % "".join(parts))
 
+    out.append('<details class="pool"><summary>候选池：%s 条（点开看机制、参数、预期与否决原因）</summary>' % total_cand)
     out.append('<h3>候选池</h3>')
+    trial_rows = {r["trial_id"]: dict(r) for r in reg.all("SELECT trial_id, status, candidate_id FROM trials")}
+    cand_trial = {v["candidate_id"]: v for v in trial_rows.values() if v["candidate_id"]}
     rows = []
     for x in reg.all("SELECT * FROM candidates ORDER BY rowid"):
         exp = _dict(x["expected"])
         primary = _primary(ctx)
         e = exp.get(primary) or {}
         r = e.get("range") if isinstance(e.get("range"), list) else [None, None]
-        rows.append(['<code>%s</code>' % esc(x["candidate_id"]), esc(x["generator"]), esc(x["title"]),
+        tr = cand_trial.get(x["candidate_id"])
+        id_cell = '<code>%s</code>' % esc(x["candidate_id"])
+        trial_cell = '<span class="muted">—</span>'
+        if tr:
+            id_cell = '<a href="../trials/%s.html"><code>%s</code></a>' % (esc(tr["trial_id"]), esc(x["candidate_id"]))
+            trial_cell = '<a href="../trials/%s.html"><code>%s</code></a> %s' % (
+                esc(tr["trial_id"]), esc(tr["trial_id"]), status_badge(tr["status"]))
+        rows.append([id_cell, esc(x["generator"]), esc(x["title"]),
+                     '<code>%s</code><br><span class="muted small">%s</span>'
+                     % (esc(x["mechanism_key"]), esc(x["params_key"])),
                      badge(*CAND_STATUS.get(x["status"], (x["status"], "dim"))),
                      esc(x["cost_tier"]), esc(rng(r[0] if len(r) == 2 else None, r[1] if len(r) == 2 else None)),
+                     trial_cell,
                      '<span class="muted small">%s</span>' % esc("；".join(_list(x["reject_reason"])) or "—")])
-    out.append(table(["编号", "来源", "题目", "状态", "代价", "主指标预期", "否决原因"], rows))
+    out.append(table(["编号", "来源", "题目", "机制 / 参数", "状态", "代价", "主指标预期", "试次", "否决原因"], rows))
 
+    out.append('</details>')
     out.append('<h3>试次</h3>')
     rows = []
     for x in _trial_rows(ctx):
@@ -964,19 +1523,27 @@ def _stage_inner(ctx, s) -> str:
 
 def _stage_closing(ctx, s) -> str:
     reg = ctx.reg
-    out = ['<h2>当前进展</h2>']
-    rows = []
-    for f in reg.all("SELECT * FROM finals ORDER BY id"):
+    out = [_conclusion_block(ctx, s)]
+
+    def fin_rows(f):
         plan = _dict(f["plan"])
         rev = _dict(f["review"])
         res = _dict(f["result"])
-        rows.append([str(f["id"]), badge(f["status"], {"passed": "ok", "failed": "bad", "approved": "warn",
-                                                       "planned": "info", "abandoned": "dim"}.get(f["status"], "dim")),
-                     esc("、".join(plan.get("trial_ids") or []) or "—"),
-                     esc("已批准" if rev.get("approved") else ("打回" if rev else "—")),
-                     esc("、".join(res.get("reasons") or []) or ("通过" if f["status"] == "passed" else "—")),
-                     esc(_short_time(f["created_at"]))])
-    out.append(table(["终验", "状态", "组合来自", "审卡", "结果 / 没过原因", "建立时间"], rows))
+        return [str(f["id"]), badge(f["status"], {"passed": "ok", "failed": "bad", "approved": "warn",
+                                                  "planned": "info", "abandoned": "dim"}.get(f["status"], "dim")),
+                esc("、".join(plan.get("trial_ids") or []) or "—"),
+                esc("已批准" if rev.get("approved") else ("打回" if rev else "—")),
+                esc("、".join(res.get("reasons") or []) or ("通过" if f["status"] == "passed" else "—")),
+                esc(_short_time(f["created_at"]))]
+
+    allf = [dict(f) for f in reg.all("SELECT * FROM finals ORDER BY id")]
+    cols = ["终验", "状态", "组合来自", "审卡", "结果 / 没过原因", "建立时间"]
+    if allf:
+        out.append(table(cols, [fin_rows(allf[-1])]))
+        if len(allf) > 1:
+            out.append('<details class="pool"><summary>历史终验 %d 次（点开看）</summary>' % (len(allf) - 1))
+            out.append(table(cols, [fin_rows(f) for f in allf[:-1]]))
+            out.append('</details>')
 
     adopted = [r["trial_id"] for r in reg.all("SELECT trial_id FROM adopted ORDER BY rowid")]
     rows = []
@@ -1003,17 +1570,8 @@ def _stage_closing(ctx, s) -> str:
 
 def _stage_outer(ctx, s) -> str:
     out = ['<h2>当前进展</h2>']
-    rows = []
-    for x in ctx.reg.all("SELECT * FROM experiences ORDER BY rowid"):
-        st = _dict(x["stats"])
-        rows.append(['<code>%s</code>' % esc(x["experience_id"]), esc(x["kind"]), esc(x["statement"]),
-                     badge({"valid": "有效", "pending": "待审", "needs_review": "待复核",
-                            "invalidated": "已作废", "superseded": "被替代"}.get(x["status"], x["status"]),
-                           "ok" if x["status"] == "valid" else "dim"),
-                     esc(st.get("retrieved", 0)), esc("%s / %s" % (st.get("positive", 0), st.get("negative", 0)))])
-    out.append('<h3>本项目的经验条目</h3>')
-    out.append(table(["编号", "类型", "结论", "状态", "被检索", "引用正/负"], rows))
 
+    # 先给 skill 提案：人最关心这次会改 skill 的哪几处
     props = _lib_rows(ctx, "SELECT * FROM proposals WHERE project=? ORDER BY rowid", ctx.contract["contract_id"])
     rows = []
     for p in props:
@@ -1024,6 +1582,22 @@ def _stage_outer(ctx, s) -> str:
                      esc(p["version"] or "—"), esc(p["approved_by"] or "—")])
     out.append('<h3>skill 提案</h3>')
     out.append(table(["编号", "层", "目标", "改法", "状态", "声称效果", "发布版本", "批准人"], rows))
+    out.append('<p class="small muted">上表是引擎库里的历史提案。本轮蒸馏由 Operator 直接派 Distiller，'
+               '产物在 <code>distill/proposals_r2.yaml</code>（6 条 L0 有界改动），未进引擎库，待用户逐条批准。</p>')
+    if not props:
+        out.append('<p class="small muted">引擎库里没有本轮提案登记。本轮蒸馏由 Operator 直接派 Distiller，'
+                   '产物在 <code>distill/proposals_r2.yaml</code>，共 6 条 L0 有界改动，待用户逐条批准。</p>')
+
+    rows = []
+    for x in ctx.reg.all("SELECT * FROM experiences ORDER BY rowid"):
+        st = _dict(x["stats"])
+        rows.append(['<code>%s</code>' % esc(x["experience_id"]), esc(x["kind"]), esc(x["statement"]),
+                     badge({"valid": "有效", "pending": "待审", "needs_review": "待复核",
+                            "invalidated": "已作废", "superseded": "被替代"}.get(x["status"], x["status"]),
+                           "ok" if x["status"] == "valid" else "dim"),
+                     esc(st.get("retrieved", 0)), esc("%s / %s" % (st.get("positive", 0), st.get("negative", 0)))])
+    out.append('<h3>本项目的经验条目</h3>')
+    out.append(table(["编号", "类型", "结论", "状态", "被检索", "引用正/负"], rows))
 
     out.append('<div class="panel"><h2 class="plain">外环一段路</h2><div class="flow">'
                '<span class="fs">项目经验</span><span class="ar">→</span><span class="fs">蒸馏</span>'
@@ -1036,26 +1610,18 @@ def _stage_outer(ctx, s) -> str:
 
 
 def _stage_done(ctx, s) -> str:
-    out = ['<h2>项目结果</h2>']
-    ch = _champion(ctx)
-    primary = _primary(ctx)
-    med = ((ch or {}).get("metrics", {}).get(primary) or {}).get("median")
-    base, _, _ = _baseline_median(ctx, primary)
-    out.append('<div class="kpis">')
-    out.append('<div class="kpi"><div class="k">主指标</div><div class="v">%s</div><div class="s">基线 %s</div></div>'
-               % (fmt(med), fmt(base)))
-    out.append('<div class="kpi"><div class="k">champion</div><div class="v">v%s</div><div class="s">%s</div></div>'
-               % (esc((ch or {}).get("version", "—")),
-                  esc("已过终验" if (ch or {}).get("verified_by_final") else "未经终验")))
-    out.append('<div class="kpi"><div class="k">采纳试次</div><div class="v">%s</div><div class="s">%s</div></div>'
-               % (len(s.get("adopted") or []), esc("、".join(s.get("adopted") or []) or "无")))
-    out.append('</div>')
+    out = [_conclusion_block(ctx, s)]
+    as_is = bool(ctx.reg.meta_get("delivered_as_is"))
+    if as_is:
+        out.append('<div class="callout bad"><div class="k">交付状态</div>'
+                   '终验没过，按如实交付：champion 没有更新，交付的是采纳项本身的实测收益和差距说明，'
+                   '不是已验收的优化版本。</div>')
     out.append('<h3>项目度量</h3>')
     rows = [[esc(k), esc(v)] for k, v in metrics_mod.compute(ctx).items()]
     out.append(table(["度量", "值"], rows))
     out.append('<div class="panel"><h2 class="plain">下一步</h2>'
-               '<p>这个项目已经走完 A → B → C → D。外环的提案要等下一个作用域匹配的项目做迁移评测；'
-               '元环读这里的度量，判断工作流本身有没有变好。</p>'
+               '<p>先处理本轮暴露的主因：c32 的 TTFT 首波聚合吞吐与 TPOT 的通信/发射开销。'
+               '这两条不解决，换别的参数候选也过不了验收；处理后再开新一轮并在终验前锁死机时与精度顺序。</p>'
                '<p class="small muted">新项目从 <code>contract.yaml</code> 开始，读的是发布后的 skill 版本。</p></div>')
     return "".join(out)
 
@@ -1075,6 +1641,76 @@ def _stage_tasks(ctx, key, s) -> str:
 
 # ---------------- 试次页 ----------------
 
+def _reject_why(ctx, tid) -> str:
+    """收口时引擎把还排队的试次判 rejected，原因写在 transition 事件的 detail.why 里。"""
+    r = ctx.reg.one("SELECT detail FROM events WHERE kind='transition' AND ref=? AND detail LIKE '%rejected%' "
+                    "ORDER BY seq DESC LIMIT 1", tid)
+    d = _dict(r["detail"]) if r else {}
+    inner = d.get("detail") if isinstance(d.get("detail"), dict) else {}
+    return str(inner.get("why") or d.get("why") or "")
+
+
+def _trial_conclusion(ctx, t, v, run, scores, el, card=None) -> str:
+    """试次页第一屏：裁定是什么、涨了多少、差在哪、精度掉没掉。"""
+    v = dict(v) if v else None
+    el = dict(el) if el else None
+
+    def sc(m):
+        return next((r for r in scores if r["scope"] == "work_point" and r["metric"] == m), None)
+
+    rows = []
+    if v:
+        auth = ATTR_CN.get(v["attribution"], v["attribution"])
+        rows.append(["裁定", (badge("采纳", "ok") if v["adopt"] else badge("不采纳", "bad")) + " · " + esc(auth)])
+        nar = (v.get("narrative") or "").strip()
+        first = nar.split("。")[0] if nar else ""
+        if len(first) > 160:
+            first = first[:160] + "…"
+        elif first:
+            first += "。"
+        if first:
+            rows.append(["一句话", esc(first)])
+    else:
+        st = t["status"]
+        why = _reject_why(ctx, t["trial_id"])
+        txt = {"rejected": "候选被否决，未上机" + ("（%s）" % why if why else ""),
+               "closed": "试次关闭，未形成有效记录" + ("（%s）" % why if why else ""),
+               "invalid": "试次无效（步骤或门禁没过）", "planned": "已写好卡，排队等上机",
+               "queued": "已准入，还没写卡"}.get(st, "还没裁定")
+        rows.append(["裁定", '<span class="muted">%s</span>' % esc(txt)])
+    parts = []
+    for m, label in (("qps_per_card", "单卡 QPS"), ("ttft_ms", "TTFT ms"), ("tpot_ms", "TPOT ms")):
+        r = sc(m)
+        if not r:
+            continue
+        b = _baseline_median(ctx, m)[0]
+        parts.append("%s %s（基线 %s）" % (label, _fmt_metric(m, r["median"]), _fmt_metric(m, b)))
+    if parts:
+        rows.append(["工作点", esc("；".join(parts))])
+    acc = _accuracy_line(ctx, run, _latest_run(ctx, (card or {}).get("compare_to") or ""))
+    if acc != "—":
+        rows.append(["精度", esc(acc)])
+    reasons = _list(el.get("reasons")) if el else []
+    if v and el:
+        rows.append(["机器判定", "通过" if el.get("eligible") else
+                     ("未通过：%s" % "；".join(reasons[:2]) if reasons else "未通过")])
+    elif reasons:
+        rows.append(["为什么没有数据", esc(_no_data_reason(t, run))])
+    html = '<div class="panel"><h2 class="plain">这个试次说明了什么</h2>%s</div>' % table(["项", "结果"], rows)
+    if reasons and (not v or not el.get("eligible")):
+        html += ('<details class="pool"><summary>引擎校验原文（排查用）</summary>'
+                 '<p class="small muted">%s</p></details>' % esc("；".join(reasons)))
+    return html
+
+
+def _no_data_reason(t, run) -> str:
+    if t["status"] == "rejected":
+        return "候选被否决，未上机"
+    if run and (not run.get("steps") or not run.get("npu_minutes")):
+        return "上机后在起服务/测量前停止，没有形成有效轮次；引擎按无效重测，次数用尽后关闭"
+    return "没有可用的测量数据"
+
+
 def _trial_page(ctx, t) -> str:
     s = flow.summary(ctx)
     tid = t["trial_id"]
@@ -1082,7 +1718,8 @@ def _trial_page(ctx, t) -> str:
     card = _dict(t["card"])
     cand = ctx.reg.one("SELECT * FROM candidates WHERE candidate_id=?", t["candidate_id"])
     v = ctx.reg.one("SELECT * FROM verdicts WHERE trial_id=?", tid)
-    run = ctx.reg.one("SELECT * FROM runs WHERE trial_id=? ORDER BY rowid DESC LIMIT 1", tid)
+    runs = [dict(r) for r in ctx.reg.all("SELECT * FROM runs WHERE trial_id=? ORDER BY rowid", tid)]
+    run = runs[-1] if runs else None
     scores = [dict(r) for r in ctx.reg.all(
         "SELECT * FROM scores WHERE trial_id=? AND run_id=? ORDER BY scope, metric", tid, run["run_id"] if run else "")]
     gates = [dict(r) for r in ctx.reg.all("SELECT * FROM gate_results WHERE trial_id=? AND run_id=? ORDER BY rowid",
@@ -1096,6 +1733,61 @@ def _trial_page(ctx, t) -> str:
                                                 badge("改数值" if t["numerics_changed"] else "不改数值", "dim")),
             '<p class="small muted">实验来源 %s　·　对照 %s　·　创建 %s</p>'
             % (esc(t["generator"]), esc(card.get("compare_to") or "—"), esc(_short_time(t["created_at"])))]
+
+    body.append(_trial_conclusion(ctx, t, v, run, scores, el, card))
+
+    close_why = "；".join(_list(t["close_reason"])) if t["close_reason"] else _reject_why(ctx, tid)
+    if close_why and not v and "steps：" not in close_why:
+        body.append('<div class="callout bad"><div class="k">试次关闭原因</div>%s</div>' % esc(close_why))
+
+    if cand:
+        body.append('<div class="panel"><h2 class="plain">候选提案</h2>%s</div>' % table(["项", "值"], [
+            ["编号", '<code>%s</code>' % esc(cand["candidate_id"])],
+            ["状态", badge(*CAND_STATUS.get(cand["status"], (cand["status"], "dim")))],
+            ["来源 / 题目", "%s　·　%s" % (esc(cand["generator"]), esc(cand["title"]))],
+            ["机制 / 参数", '<code>%s</code>　<code>%s</code>' % (esc(cand["mechanism_key"]), esc(cand["params_key"]))],
+            ["假设", esc("、".join(_list(cand["assumption_keys"])) or "—")],
+            ["置信 / 代价 / 预计机时", "%s / %s / %s 分钟" % (
+                esc(cand["confidence"]), esc(cand["cost_tier"]), esc(cand["budget_npu_minutes"]))],
+            ["改动", esc(_detail(_dict(cand["changes"])))],
+            ["否决原因", esc("；".join(_list(cand["reject_reason"])) or "—")],
+        ]))
+        exp = _dict(cand["expected"])
+        exp_rows = []
+        for m, e in exp.items():
+            if not isinstance(e, dict):
+                continue
+            r = e.get("range") if isinstance(e.get("range"), list) else []
+            exp_rows.append([esc(m), esc(rng(r[0] if len(r) == 2 else None, r[1] if len(r) == 2 else None)),
+                             esc(fmt(e.get("upper"))), esc(e.get("basis"))])
+        if exp_rows:
+            body.append('<h3>提案时的预期</h3>')
+            body.append(table(["指标", "预期区间", "上界", "推导依据"], exp_rows))
+
+    if len(runs) > 1:
+        body.append('<h2>尝试历史（%d 次）</h2>' % len(runs))
+        rows = []
+        for i, r in enumerate(runs, 1):
+            gs = [dict(x) for x in ctx.reg.all(
+                "SELECT gate, ok, detail FROM gate_results WHERE trial_id=? AND run_id=? ORDER BY rowid", tid, r["run_id"])]
+            bad = [g for g in gs if not g["ok"]]
+            elr = ctx.reg.one("SELECT eligible, reasons FROM eligibility WHERE trial_id=? AND run_id=?", tid, r["run_id"])
+            conds = _dict(r["body"]).get("conditions") or []
+            nrounds = sum(len(c.get("rounds") or []) for c in conds if isinstance(c, dict))
+            why = ("；".join(_list(elr["reasons"])[:2]) if elr
+                   else ("；".join(str(g["detail"]) for g in bad[:2]) or "—"))
+            rows.append([
+                str(i),
+                '<code>%s</code>%s' % (esc(r["run_id"]), ' <span class="muted small">当前</span>'
+                                       if (run and r["run_id"] == run["run_id"]) else ""),
+                esc(_short_time(r["start"])), esc(r["slot_id"]), fmt(r["npu_minutes"]),
+                "%d 条件 / %d 轮" % (len(conds), nrounds),
+                badge("通过", "ok") if not bad else badge("%d 项不过" % len(bad), "bad"),
+                (badge("可采纳", "ok") if elr["eligible"] else badge("不可采纳", "bad")) if elr else '<span class="muted">—</span>',
+                '<span class="muted small">%s</span>' % esc(why),
+            ])
+        body.append(table(["#", "run", "开始", "卡槽", "机时", "条件/轮次", "门禁", "机器判定", "首条原因"],
+                          rows, num_cols=(4,)))
 
     theory = card.get("theory") if isinstance(card.get("theory"), dict) else {}
     if theory:
@@ -1196,19 +1888,10 @@ def _trial_page(ctx, t) -> str:
         body.append('<h3>被这个试次引用的经验</h3>')
         body.append(table(["编号", "结论"], rows))
 
-    if cand:
-        rows = [["mechanism_key", esc(cand["mechanism_key"])], ["params_key", esc(cand["params_key"])],
-                ["assumption_keys", esc("、".join(_list(cand["assumption_keys"])) or "—")],
-                ["confidence", esc(cand["confidence"])], ["cost_tier", esc(cand["cost_tier"])],
-                ["changes", esc(_detail(_dict(cand["changes"])))],
-                ["budget_npu_minutes", esc(cand["budget_npu_minutes"])]]
-        body.append('<h2>候选</h2>')
-        body.append(table(["项", "值"], rows))
-
     if run:
         steps = _list(run["steps"])
         body_run = _dict(run["body"])
-        body.append('<h2>运行记录</h2>')
+        body.append('<h2>运行记录（最新一次）</h2>')
         body.append('<div class="kv"><dt>卡槽</dt><dd>%s</dd><dt>容器</dt><dd>%s</dd>'
                     '<dt>机时</dt><dd>%s 分钟</dd><dt>开始 / 结束</dt><dd>%s → %s</dd>'
                     '<dt>精度</dt><dd>%s</dd></div>'
@@ -1251,6 +1934,77 @@ def _trial_index(ctx) -> str:
 
 # ---------------- 系统说明 ----------------
 
+def _about_flow_svg() -> str:
+    """从零开始的一张流程图：阶段、谁批、哪里会回环。"""
+    def box(x, y, w, h, label, stroke="#33414f", fill="#1b2430", color="#d8dee9", fs=12):
+        return ('<rect x="%d" y="%d" width="%d" height="%d" rx="7" fill="%s" stroke="%s"/>'
+                '<text x="%d" y="%d" fill="%s" font-size="%d" text-anchor="middle" dominant-baseline="middle">%s</text>'
+                % (x, y, w, h, fill, stroke, x + w // 2, y + h // 2, color, fs, label))
+
+    def arrow(x1, y1, x2, y2):
+        return ('<path d="M%d %d L%d %d" stroke="#5b6b7d" stroke-width="1.4" fill="none"'
+                ' marker-end="url(#ah)"/>' % (x1, y1, x2, y2))
+
+    def poly(points):
+        d = " ".join(("M" if i == 0 else "L") + "%d %d" % p for i, p in enumerate(points))
+        return ('<path d="%s" stroke="#5b6b7d" stroke-width="1.4" fill="none" marker-end="url(#ah)"/>' % d)
+
+    def txt(x, y, s, color="#8b98a5", size=12, anchor="start"):
+        return ('<text x="%d" y="%d" fill="%s" font-size="%d" text-anchor="%s">%s</text>'
+                % (x, y, color, size, anchor, s))
+
+    def row(items, y, w, h, xs):
+        out = []
+        for i, (lab, xs0) in enumerate(zip(items, xs)):
+            out.append(box(xs0, y, w, h, lab))
+            if i:
+                out.append(arrow(xs0 - 14, y + h // 2, xs0 - 2, y + h // 2))
+        return "".join(out)
+
+    parts = ['<svg viewBox="0 0 1000 545" role="img" aria-label="一个项目的流程图">',
+             '<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" '
+             'orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#5b6b7d"/></marker></defs>',
+             '<rect x="0" y="0" width="1000" height="545" fill="#151d26"/>']
+
+    # 阶段 0 · 立项
+    parts.append(txt(10, 22, "阶段 0 · 立项：人批契约前不上机"))
+    r1 = ["摸底", "契约起草", "人批契约", "密封载荷", "采基线", "结构+方向分析", "SE 点评", "人看计划"]
+    xs1 = [10, 134, 258, 382, 506, 630, 754, 878]
+    parts.append(row(r1, 32, 110, 36, xs1))
+    parts.append(arrow(933, 68, 933, 118))
+    parts.append(arrow(933, 118, 52, 118))
+    parts.append(arrow(52, 118, 52, 150))
+    parts.append(txt(10, 128, "分析：没有 prof 时四份并行；有 prof 先出耗时地图", size=11))
+
+    # 阶段 1 · 内环
+    parts.append(txt(10, 146, "阶段 1 · 内环：next 驱动，一轮归档就触发下一轮"))
+    r2 = ["提案", "准入", "写卡", "审卡", "实现", "上机", "评分门禁", "裁定", "归档"]
+    xs2 = [2, 114, 226, 338, 450, 562, 674, 786, 898]
+    parts.append(row(r2, 156, 100, 34, xs2))
+    parts.append(poly([(948, 190), (948, 232), (52, 232), (52, 190)]))
+    parts.append(txt(500, 250, "归档后重规划：有新候选就继续；到停止条件进收口", size=11, anchor="middle"))
+    parts.append(txt(10, 270, "只在有卡槽时上机；在等卡就做无卡准备；审卡只能收窄，不能放宽", size=11))
+
+    # 阶段 2 · 收口
+    parts.append(txt(10, 292, "阶段 2 · 收口：独立终验"))
+    parts.append(row(["组合卡", "审组合卡", "终验", "判定"], 302, 110, 34, [10, 134, 258, 382]))
+    parts.append(box(506, 302, 130, 34, "通过：champion", stroke="#69e0b9", color="#69e0b9"))
+    parts.append(arrow(492, 319, 506, 319))
+    parts.append(box(506, 362, 130, 34, "没过：resume 回内环", stroke="#ff8e91", color="#ff8e91"))
+    parts.append(poly([(437, 336), (437, 379), (506, 379)]))
+    parts.append(box(650, 362, 130, 34, "或 deliver 如实交付"))
+    parts.append(arrow(636, 379, 650, 379))
+    parts.append(txt(506, 414, "resume 由人跑；deliver 把差距写清后交付", size=11))
+    parts.append(poly([(571, 336), (571, 424), (65, 424), (65, 446)]))
+
+    # 阶段 3 · 外环
+    parts.append(txt(10, 438, "阶段 3 · 外环：蒸馏与人批"))
+    parts.append(row(["蒸馏", "人批提案", "发布试用版", "下个项目迁移评测"], 448, 110, 34, [10, 134, 258, 382]))
+    parts.append(txt(10, 508, "阶段 4 · 完成：项目关闭；下一个项目读发布后的 skill，迁移评测在外环做", color="#69e0b9"))
+    parts.append('</svg>')
+    return "".join(parts)
+
+
 def _about(ctx) -> str:
     s = flow.summary(ctx) if ctx.reg.meta_get("phase") else {"phase": None}
     c = ctx.contract
@@ -1275,9 +2029,26 @@ def _about(ctx) -> str:
                 '<p class="small muted">每条命令幂等。任何一步停机，重跑同一条命令从当前状态继续，不从聊天记录恢复。'
                 '编排器不调模型、不启动 agent；它只发任务、收回执。</p></div>')
 
+    body.append('<h2>交互链怎么记</h2>')
+    body.append('<div class="panel">'
+                '<p>引擎自己看得见的传输从事件日志自动上链：任务下发、回执、租约、评分、密封查询、契约批准、'
+                '内环停止、终验。引擎看不见的由主会话用 <code>transmit</code> 记一条：用户答复、派发消息、'
+                '子代理返回的进度、质检结论、叫停子代理。两条来源在 <a href="chain.html">交互链</a> 上按时间合并。</p>'
+                '<pre><code>python -I engine/cli.py transmit --project &lt;项目&gt; \\\n'
+                '  --from 主会话 --to Sub-4 --channel 派发消息 --stage 内环 \\\n'
+                '  --purpose "派发 k002" --payload "任务书 + 口径" --result "子代理接手" \\\n'
+                '  --artifact tasks/k002.json</code></pre>'
+                '<p class="small muted">补记用 <code>--at 2026-12-05T02:25:00+08:00 --time-note 推定</code>。'
+                '批量补记用 <code>--file 链路.json</code>；<code>key</code> 相同的条目跳过，重跑不会重复。'
+                '环节按 <code>立项</code>、<code>立项执行：基线</code>、<code>内环</code>、<code>收口</code>、'
+                '<code>外环</code> 写，页面按它分段。</p>'
+                '<p class="small muted">交互链只用于展示和交接，不参与评分、门禁和记账。引擎的判断只读原始样本和注册表。</p>'
+                '</div>')
+
     body.append('<h2>从零开始：一个项目怎么用</h2>')
+    body.append('<div class="flowmap">%s</div>' % _about_flow_svg())
     body.append('<div class="panel"><ol>'
-                '<li><b>建项目目录，人写 <code>contract.yaml</code>。</b>契约不是 agent 写的。'
+                '<li><b>建项目目录，Strategist 起草 <code>contract.yaml</code>。</b>契约不是 Operator 拍脑袋写的；'
                 '最少要有目标、指标、负载口径、边界、精度、预算、停止条件、卡槽。</li>'
                 '<li><b>人批契约。</b><code>approve-contract --approver 名字</code>。'
                 '批准后整份文件和工具层指纹冻结。</li>'
@@ -1346,7 +2117,7 @@ def _about(ctx) -> str:
     body.append('<h2>谁在做哪些事</h2>')
     body.append('<div class="role-grid">')
     roles = [
-        ("Operator", "主会话担任。跑命令、派任务、把停点转达人。", ["跑 next / submit / status", "把 TaskSpec 原样交给子代理", "不做技术判断，不改状态"]),
+        ("Operator", "主会话担任。跑命令、派任务、把停点转达人。", ["跑 next / submit / status / transmit", "把 TaskSpec 原样交给子代理", "人不启动 python；人批的命令由 Operator 代跑", "不做技术判断，不改状态"]),
         ("Executor", "只操作测试机，报事实。", ["环境摸底", "基线、终验", "不改口径，不判收益"]),
         ("Strategist", "做可行性和排序。", ["候选排序与批量", "组合卡与消融计划", "不审卡，不写经验"]),
         ("Reviewer", "做技术裁定。", ["审卡、审组合卡", "看评分写归因", "只能收窄机器判定，不能放宽"]),
@@ -1407,20 +2178,24 @@ def _about(ctx) -> str:
 
     body.append('<h2>命令：谁跑哪条</h2>')
     rows = [
-        ["<code>next</code> / <code>submit</code> / <code>status</code> / <code>render</code> / <code>verify</code> / <code>metrics</code> / <code>web</code>",
-         "Operator（主会话）", "推进循环、看状态、生成页面"],
-        ["<code>approve-contract</code>", "人", "批契约，冻结契约和工具层指纹"],
-        ["<code>add-budget</code>", "人", "追加机时"],
-        ["<code>stop</code> / <code>resume</code> / <code>deliver</code>", "人", "叫停、回内环、如实交付"],
-        ["<code>audit</code>", "人 / Auditor", "评测器审计：改过 engine 后的自测；契约列为必停点时才是上机前提"],
-        ["<code>seal</code>", "人", "登记密封载荷"],
-        ["<code>proposal approve|revoke|release|transfer-check</code>", "人", "批、撤、发布、迁移评测"],
-        ["<code>experience invalidate</code>", "人", "作废经验条目"],
-        ["<code>vault-eval</code>", "Executor", "密封评测，只返回分数"],
+        ["<code>next</code> / <code>submit</code> / <code>status</code> / <code>render</code> / <code>web</code> / <code>verify</code> / <code>metrics</code> / <code>transmit</code>",
+         "Operator（主会话）", "推进循环、交回执、看状态、生成页面、记交互链"],
+        ["<code>approve-contract</code> / <code>seal</code>",
+         "Operator 代跑（要用户明确答复）", "批契约、登记密封载荷；批准后冻结契约与工具层指纹"],
+        ["<code>add-budget</code> / <code>stop</code> / <code>resume</code> / <code>deliver</code>",
+         "Operator 代跑（要用户明确答复）", "追加机时、叫停内环、收口后回内环重做、终验未过时如实交付"],
+        ["<code>audit</code>", "Operator 代跑（要用户明确答复）", "评测器自测；契约把 audit 列为必停点时才是上机前提"],
+        ["<code>waive-harness</code>", "Operator 代跑（要用户明确答复）", "租约之后改过评分规则，批准复用这次测量数据"],
+        ["<code>proposal approve|revoke|release|transfer-check|list</code>",
+         "Operator 代跑（要用户明确答复；list 只读）", "批、撤、发布、迁移评测"],
+        ["<code>experience invalidate</code>", "Operator 代跑（要用户明确答复）", "作废经验条目"],
+        ["<code>vault-eval</code>", "Executor（上机者）", "密封评测，只返回分数"],
     ]
     body.append(table(["命令", "谁跑", "做什么"], rows))
-    body.append('<p class="small muted">agent 能写的只有 TaskSpec 指定的输出文件。'
-                '注册表、评分器、密封负载不在它的写入范围。</p>')
+    body.append('<p class="small muted">用户不启动 python。需要人拍板的命令由 Operator 在拿到明确答复后跑，'
+                '<code>--approver</code> 写用户名字；没答复就不能跑。任务重试用 '
+                '<code>next --redo &lt;task_id&gt;</code>，同样要用户先同意。'
+                'agent 能写的只有 TaskSpec 指定的输出文件；注册表、评分器、密封载荷不在它的写入范围。</p>')
 
     body.append('<h2>内环什么时候停</h2>')
     rows = [[esc(STOP_CN.get(k, (k, ""))[0]), esc(d)] for k, d in [
@@ -1449,6 +2224,7 @@ def render_web(ctx, out="web") -> Path:
 
     (root / "index.html").write_text(_index(ctx), encoding="utf-8")
     (root / "about.html").write_text(_about(ctx), encoding="utf-8")
+    (root / "chain.html").write_text(_chain_page(ctx), encoding="utf-8")
     (root / "trials" / "index.html").write_text(_trial_index(ctx), encoding="utf-8")
     for i in range(len(PHASES)):
         (root / "stages" / ("%d.html" % i)).write_text(_stage_page(ctx, i), encoding="utf-8")

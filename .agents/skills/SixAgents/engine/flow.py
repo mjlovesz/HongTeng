@@ -60,7 +60,8 @@ def summary(ctx) -> dict:
                  "targets_met": _targets_met(ctx, med)}
     return {"phase": reg.meta_get("phase"), "inner_stop": reg.meta_get("inner_stop"),
             "stop_requested": reg.meta_get("stop_requested"), "budget": scheduler.budget_state(ctx),
-            "work_point": reg.meta_get("work_point"), "trials": counts, "champion": champ,
+            "work_point": reg.meta_get("work_point"), "sla_missed": reg.meta_get("sla_missed"),
+            "trials": counts, "champion": champ,
             "adopted": [r["trial_id"] for r in reg.all("SELECT trial_id FROM adopted ORDER BY rowid")],
             "tasks_issued": reg.one("SELECT COUNT(*) AS n FROM tasks WHERE status='issued'")["n"],
             "tasks_exhausted": reg.one("SELECT COUNT(*) AS n FROM tasks WHERE status='exhausted'")["n"],
@@ -152,6 +153,28 @@ def request_stop(ctx, approver, reason):
     return summary(ctx)
 
 
+def waive_harness(ctx, trial_id, approver, reason):
+    """人确认：租约之后工具层变过，但这次测量数据仍可用于新评分。
+
+    只豁免这一条租约的工具层门禁，不更新租约里的原指纹，事件日志留一条 harness_waived。
+    """
+    if not isinstance(approver, str) or not approver.strip():
+        raise FlowError(["要写批准人"])
+    if not isinstance(reason, str) or not reason.strip():
+        raise FlowError(["要写豁免原因"])
+    lease = ctx.reg.one("SELECT * FROM leases WHERE trial_id=? AND status='active'", trial_id)
+    if not lease:
+        raise FlowError(["没有这个试次的活动租约：" + str(trial_id)])
+    if lease["harness"] == ctx.harness:
+        raise FlowError(["这条租约的工具层和当前一致，不需要豁免"])
+    ctx.reg.run("INSERT INTO harness_waivers(lease_id, trial_id, reason, actor, at) VALUES(?,?,?,?,?)"
+                " ON CONFLICT(lease_id) DO UPDATE SET reason=excluded.reason, actor=excluded.actor, at=excluded.at",
+                lease["lease_id"], trial_id, reason, "human:" + approver, util.now())
+    ctx.reg.log("human:" + approver, "harness_waived", trial_id,
+                {"lease_id": lease["lease_id"], "from": lease["harness"], "to": ctx.harness, "reason": reason})
+    return {"trial_id": trial_id, "lease_id": lease["lease_id"], "waived": True}
+
+
 def resume(ctx, approver):
     """收口后回内环：预算、范围变了，或终验没过要重做时用。计数器清零，停点请求清掉，失败的终验作废。"""
     if not isinstance(approver, str) or not approver.strip():
@@ -226,9 +249,20 @@ def _archive(ctx, tid):
 
 def _reject_pipeline_trial(ctx, t, why):
     reg = ctx.reg
+    reg.run("UPDATE trials SET close_reason=? WHERE trial_id=?", jdump([why]), t["trial_id"])
+    reg.run("UPDATE candidates SET reject_reason=? WHERE candidate_id=?", jdump([why]), t["candidate_id"])
     reg.transition("trials", "trial_id", t["trial_id"], "rejected", state.transitions_for(t), detail={"why": why})
     reg.transition("candidates", "candidate_id", t["candidate_id"], "rejected", state.CANDIDATE_TRANSITIONS,
                    detail={"why": why})
+
+
+def _compare_target(ctx):
+    """默认对照：最新采纳的试次优先，没有采纳就回到基线。叠加候选靠它拿到干净对照。"""
+    a = ctx.reg.one("SELECT trial_id FROM adopted ORDER BY rowid DESC LIMIT 1")
+    if a:
+        return a["trial_id"]
+    ch = common.champion_row(ctx)
+    return ch["baseline_trial"] if ch else None
 
 
 def _needs(ctx, t):
@@ -256,10 +290,13 @@ def engine_step(ctx) -> bool:
     if t:
         n = reg.one("SELECT COUNT(*) AS n FROM runs WHERE trial_id=?", t["trial_id"])["n"]
         if phase == "closing" or n > MAX_RETESTS:
+            why = "无效试次超过重测次数" if n > MAX_RETESTS else "内环已停"
+            reg.run("UPDATE trials SET close_reason=? WHERE trial_id=?", jdump([why]), t["trial_id"])
+            reg.run("UPDATE candidates SET reject_reason=? WHERE candidate_id=?", jdump([why]), t["candidate_id"])
             reg.transition("trials", "trial_id", t["trial_id"], "closed", state.transitions_for(t),
-                           detail={"why": "无效试次超过重测次数" if n > MAX_RETESTS else "内环已停"})
+                           detail={"why": why})
             reg.transition("candidates", "candidate_id", t["candidate_id"], "rejected", state.CANDIDATE_TRANSITIONS,
-                           detail={"why": "多次无效，未验证"})
+                           detail={"why": why})
         else:
             reg.transition("trials", "trial_id", t["trial_id"], "queued" if t["kind"] == "baseline" else "prepared",
                            state.transitions_for(t), detail={"retest": n + 1})
@@ -434,7 +471,8 @@ def verdict_context(ctx, trial) -> dict:
                                        " confirmed, regressed FROM scores WHERE trial_id=? AND run_id=?", tid,
                                        run["run_id"] if run else "")]
     base = {r["metric"]: {"median": r["median"], "lo": r["lo"], "hi": r["hi"]} for r in reg.all(
-        "SELECT metric, median, lo, hi FROM scores WHERE trial_id=? AND scope='work_point'", common.baseline_trial(ctx) or "")}
+        "SELECT metric, median, lo, hi FROM scores WHERE trial_id=? AND scope='work_point'",
+        card.get("compare_to") or common.baseline_trial(ctx) or "")}
     cited = []
     for eid in (jload(trial["cited_experiences"]) or []):
         row = ctx.reg.one("SELECT statement FROM experiences WHERE experience_id=?", eid)
@@ -467,15 +505,18 @@ def propose_context(ctx, generator) -> dict:
                        "gain": sc["gain"] if sc else None, "calibration": sc["calib"] if sc else None,
                        "narrative": v["narrative"] if v else None, "failed_gates": gates})
     base = {r["metric"]: {"median": r["median"], "lo": r["lo"], "hi": r["hi"]} for r in reg.all(
-        "SELECT metric, median, lo, hi FROM scores WHERE trial_id=? AND scope='work_point'", common.baseline_trial(ctx) or "")}
+        "SELECT metric, median, lo, hi FROM scores WHERE trial_id=? AND scope='work_point'", _compare_target(ctx) or "")}
     taken = [dict(r) for r in reg.all("SELECT mechanism_key, params_key, status FROM candidates WHERE status!='rejected'")]
+    rejected = [dict(r) for r in reg.all(
+        "SELECT candidate_id, title, mechanism_key, params_key, reject_reason, status FROM candidates"
+        " WHERE status='rejected' ORDER BY rowid DESC LIMIT 12")]
     experiences = exp.retrieve(ctx, [generator], top_k=int(c.get("retrieval", {}).get("top_k", 8)))
     exp.record_retrieved(ctx, [e["experience_id"] for e in experiences])
     return {"generator": generator, "primary": primary,
             "metrics": {m: {"direction": s["direction"]} for m, s in c["metrics"].items()},
             "baseline": base, "targets": c["goal"].get("targets", {}), "sla": c["goal"]["sla"],
             "boundary": c["boundary"], "workload": c["workload"], "remaining_minutes": scheduler.budget_state(ctx)["remaining_minutes"],
-            "recent_trials": recent, "already_taken": taken,
+            "recent_trials": recent, "already_taken": taken, "rejected_candidates": rejected,
             "falsified": [dict(r) for r in reg.all("SELECT assumption_key, evidence_trial, note FROM falsified")],
             "experiences": experiences,
             "adopted": [{"trial_id": r["trial_id"], "title": (reg.one("SELECT title FROM trials WHERE trial_id=?", r["trial_id"]) or {})["title"]}
@@ -631,7 +672,7 @@ def _choose_inner(ctx):
                          {"path": "trials/%s/card.yaml" % qt["trial_id"], "format": "yaml"},
                          ["预期要在看到数据之前定死，必须是区间，不能是点估计", "验收标准必须能用数据判定，且含主指标一条",
                           "改动白名单不能超出契约的优化边界", "上一次审卡被打回时要按意见改，三次打回候选作废"],
-                         dict(card_doc(c), compare_to=common.champion_row(ctx)["baseline_trial"],
+                         dict(card_doc(c), compare_to=_compare_target(ctx),
                               resources={"cards": c["workload"]["cards"]}, numerics_changed=bool(cand["numerics_changed"])))
     # 提候选：在途试次没到上限就提。每个生成器的提案任务各发各的，一个生成器同时最多一个提案任务在途
     cap = max_active(ctx)

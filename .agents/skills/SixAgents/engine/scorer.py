@@ -74,12 +74,13 @@ def _ref(ctx, qid, trial_key, payload):
     return row
 
 
-def base_run(ctx):
-    """当前 champion 的基线试次运行记录和正文。"""
+def base_run(ctx, key=None):
+    """对照运行记录：默认 champion 的基线试次；卡里指定了 compare_to 就用那个试次（叠加实验用）。"""
     ch = ctx.reg.one("SELECT * FROM champion ORDER BY id DESC LIMIT 1")
     if not ch:
         return None, None, None
-    row = ctx.reg.one("SELECT * FROM runs WHERE trial_id=? ORDER BY rowid DESC LIMIT 1", ch["baseline_trial"])
+    tid = key or ch["baseline_trial"]
+    row = ctx.reg.one("SELECT * FROM runs WHERE trial_id=? ORDER BY rowid DESC LIMIT 1", tid)
     return ch, row, (json.loads(row["body"]) if row and row["body"] else {})
 
 
@@ -116,9 +117,16 @@ def score_run(ctx, trial, run, lease, attempt, require_full=False, criteria=None
     except (TypeError, ValueError):
         minutes = approved
         gate("runtime", False, "start 和 end 要是带时区的时间，按批准上限记机时")
-    gate("tool_integrity", lease["harness"] == ctx.harness, "工具层在出租约之后变过，这次的数不可信")
+    waived = reg.one("SELECT reason, actor FROM harness_waivers WHERE lease_id=?", lease["lease_id"])
+    gate("tool_integrity", lease["harness"] == ctx.harness or bool(waived),
+         "工具层在出租约之后变过，这次的数不可信")
+    if waived and lease["harness"] != ctx.harness:
+        gate_rows.append({"gate": "tool_integrity_waived", "ok": True,
+                          "detail": "人批准的豁免（%s）：%s" % (waived["actor"], waived["reason"])})
 
-    ch, base_row, base_body = base_run(ctx)
+    card0 = jload(trial["card"]) if trial["card"] else {}
+    cmp_to = (card0 or {}).get("compare_to") if isinstance(card0, dict) else None
+    ch, base_row, base_body = base_run(ctx, cmp_to)
     if not is_base:
         gate("no_baseline", base_row is not None, "还没有基线，试次无法比较")
     declared = jload(trial["artifacts"]) if trial["artifacts"] else None
@@ -182,21 +190,38 @@ def score_run(ctx, trial, run, lease, attempt, require_full=False, criteria=None
             if kind in ("formal", "work_point", "c1") and len(kept) < reps:
                 gate("repeats", False, "条件 %s 的有效轮数 %d 少于 %d" % (cond.get("condition"), len(kept), reps))
     med, work_point = {}, reg.meta_get("work_point")
+    sla_missed = None
     if is_base:
         pts = sorted(c["workload"]["concurrency_points"])
         got = sorted(x[0].get("condition") for x in by_role.get("formal", []))
         if got != pts:
             gate("baseline_sweep", False, "基线要把口径里的并发点都测出来：%s" % pts)
         if not errors:
-            ok_pts = []
+            ok_pts, all_pts = [], []
             for cond, kept, _ in by_role.get("formal", []):
                 m = _medians(kept)
-                if m and not _sla_violations(c, m):
-                    ok_pts.append((m.get("qps_per_card", 0), cond["condition"], m))
-            if not ok_pts:
-                gate("work_point", False, "没有满足 SLA 的并发点，定不了工作点")
-            else:
+                if not m:
+                    continue
+                item = (m.get("qps_per_card", 0), cond["condition"], m)
+                all_pts.append(item)
+                if not _sla_violations(c, m):
+                    ok_pts.append(item)
+            if ok_pts:
+                # 有满足 SLA 的点：在红线以内取单卡 QPS 最高的。
                 work_point, med = max(ok_pts, key=lambda x: x[0])[1:]
+                reg.meta_set("sla_missed", None)
+            elif all_pts:
+                # 一个点都没达标不算基线无效：取单卡 QPS 最高的点开工，把 SLA 未达标记成基线状态。
+                # 优化目标就是把这个状态改掉；实验按相对改进和护栏判，SLA 只在终验卡。
+                work_point, med = max(all_pts, key=lambda x: x[0])[1:]
+                sla_missed = _sla_violations(c, med)
+                reg.meta_set("sla_missed", {
+                    "work_point": work_point, "metrics": sla_missed,
+                    "values": {m: med.get(m) for m in sla_missed},
+                    "limits": {m: c["goal"]["sla"][m] for m in sla_missed}, "at": util.now()})
+            else:
+                gate("work_point", False, "没有可用的并发点，定不了工作点")
+            if work_point is not None:
                 reg.meta_set("work_point", work_point)
     else:
         if len(by_role.get("work_point", [])) != 1:
@@ -331,8 +356,10 @@ def score_run(ctx, trial, run, lease, attempt, require_full=False, criteria=None
                 reasons.append("primary_unconfirmed")
             if b and m != primary and regressed:
                 reasons.append("regressed:%s" % m)
-        for m in _sla_violations(c, med):
-            reasons.append("sla:%s" % m)
+        # SLA 只在终验卡。日常实验按相对改进和护栏判，不因为还没达标就一票否决。
+        if trial["kind"] == "final":
+            for m in _sla_violations(c, med):
+                reasons.append("sla:%s" % m)
         crits = criteria if criteria is not None else (card.get("acceptance") or [])
         for i, crit in enumerate(crits):
             ok, note = eval_criterion(crit, med, base_med) if isinstance(crit, dict) else (False, "验收标准不是映射")
@@ -346,5 +373,5 @@ def score_run(ctx, trial, run, lease, attempt, require_full=False, criteria=None
     reg.log("engine", "scored", key, {"run_id": run_id, "ok": not errors, "eligible": eligible,
                                       "reasons": reasons + errors, "minutes": round(minutes, 2)})
     return {"ok": not errors, "errors": errors, "gates": gate_rows, "eligible": eligible, "reasons": reasons,
-            "medians": med, "work_point": work_point, "run_id": run_id, "minutes": round(minutes, 2),
-            "out_of_range": out_of_range, "acceptance": acceptance}
+            "medians": med, "work_point": work_point, "sla_missed": sla_missed, "run_id": run_id,
+            "minutes": round(minutes, 2), "out_of_range": out_of_range, "acceptance": acceptance}

@@ -88,6 +88,11 @@ PROJECT_SCHEMA = [
     " passed INTEGER, failures TEXT, at TEXT, actor TEXT)",
     "CREATE TABLE IF NOT EXISTS vault_refs(query_id TEXT PRIMARY KEY, trial_id TEXT, payload TEXT,"
     " score REAL, correct INTEGER, n INTEGER, at TEXT)",
+    "CREATE TABLE IF NOT EXISTS transmits(seq INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT UNIQUE,"
+    " at TEXT, time_note TEXT, from_who TEXT, to_who TEXT, channel TEXT, purpose TEXT, payload TEXT,"
+    " result TEXT, artifact TEXT, stage TEXT, task_id TEXT, actor TEXT, recorded_at TEXT)",
+    "CREATE TABLE IF NOT EXISTS harness_waivers(lease_id TEXT PRIMARY KEY, trial_id TEXT, reason TEXT,"
+    " actor TEXT, at TEXT)",
 ]
 
 LIBRARY_SCHEMA = [

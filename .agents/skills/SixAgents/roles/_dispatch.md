@@ -46,7 +46,7 @@
 | plan_final | 写 `final/plan.yaml` |
 | distill | 写 `distill/proposals.yaml`、`reports/最终报告.md`、`reports/交接文档.md`。不改 skill |
 
-Operator 级的任务（耗时地图、各生成器的分析、可行性与优先级、起草契约、摸底）没有任务书。派发消息里把输入和产出路径写死，角色文件分别用 `roles/fo/model.md`、`roles/engine/proposer.md`、`roles/engine/strategist.md`、`roles/engine/executor.md`。耗时地图和各生成器的分析可以同时派。
+Operator 级的任务（耗时地图、各生成器的分析、可行性与优先级、起草契约、摸底）没有任务书。派发消息里把输入和产出路径写死，角色文件分别用 `roles/fo/model.md`、`roles/engine/proposer.md`、`roles/engine/strategist.md`、`roles/engine/executor.md`。分析怎么并行看有没有采 prof：采了 prof，模型分析先出耗时地图，三个方向后派；没采 prof，四份分析同一条消息一起派。SE 点评必须等四份分析都回来。
 
 ### 续接消息（同一个子代理接下一个任务）
 
@@ -74,6 +74,8 @@ Operator 级的任务（耗时地图、各生成器的分析、可行性与优�
 - 连着跑 `next` 把能派的都派出去，每个任务派给一个子代理。返回带 `reissued: true` 的是已经在途的任务，不要派。同一个 task_id 不重复派发。
 - 子代理返回后跑 `submit --task <task_id>`，看 `ok`。`ok` 为 false 就发退回消息，不替它改文件。
 - 子代理返回“越界”：不默许，要扩大范围先问用户。
+- 远端和基建不自己动手。SSH 密钥、隧道、下数据、建容器、装依赖派 Executor / Runner；Operator 只跑本地引擎命令、发 Agent 消息、读文件。
+- 每次派发、子代理返回、问用户、质检、叫停，跑一条 `transmit` 记进交互链。引擎自己的任务、回执、租约、评分会自动上链，不重复记。
 - 返回格式沿用下面的“返回消息”。“卡槽与机时需求”一栏，引擎流程里这样写：上机任务写实际占卡分钟数和“卡槽已释放”；其他任务写“无”。
 
 ## 派发消息（旧流程）

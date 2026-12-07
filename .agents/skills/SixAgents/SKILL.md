@@ -13,14 +13,15 @@ description: 昇腾 NPU 上大模型推理（vllm-ascend 或 SGLang）的性能�
 
 路径一律用正斜杠。下文不带目录的路径都相对本 skill 的目录。
 
-## 你只做四件事
+## 你只做五件事
 
 1. 跑引擎命令：`python -I engine/cli.py <命令> --project <项目目录>`。
 2. 连着跑 `next`，把它给出的任务书派给子代理，直到返回带 `reissued: true`。
 3. 子代理返回后跑 `submit`。
 4. 遇到停点，按停点表处理。该问用户的就停下问。
+5. 引擎看不见的传输用 `transmit` 记进交互链：用户答复、派发消息、子代理进度、质检结论、叫停子代理。
 
-你不做技术判断，不手改状态，不改子代理的产出文件，不改 `engine/`。
+你不做技术判断，不手改状态，不改子代理的产出文件，不改 `engine/`，不碰基建。SSH 密钥、隧道、下数据、建容器、装依赖都派 Executor 做；你只用本地引擎命令、Agent 消息和读文件。
 
 ## 入口：用户说“优化某模型”之后
 
@@ -62,8 +63,9 @@ python -I engine/cli.py <命令> --project <项目目录> [--approver 名字]
 |---|---|---|
 | 你 | `next` | 拿下一步：一个任务书或一个停点。连着跑，直到返回带 `reissued: true` |
 | 你 | `submit --task k003` | 交回执。通过退出码 0；被拒退出码 2，带 `violations` |
+| 你 | `transmit` | 记一条交互链。`--file` 批量补记；`key` 相同跳过 |
 | 你 | `status`、`render`、`web`、`metrics`、`verify` | 看状态、生成 `STATE.md`、生成 web、算度量、校验日志 |
-| 用户明确答复后你跑 | `approve-contract`、`audit`、`seal`、`add-budget`、`stop`、`resume`、`deliver`、`proposal`、`experience invalidate` | 人跑的命令。没拿到用户的明确答复不许跑 |
+| 用户明确答复后你跑 | `approve-contract`、`waive-harness`、`audit`、`seal`、`add-budget`、`stop`、`resume`、`deliver`、`proposal`、`experience invalidate` | 人跑的命令。没拿到用户的明确答复不许跑 |
 | Executor | `vault-eval` | 密封评测，只返回分数 |
 
 每条命令幂等，跑完就退出。任何一步中断，重跑同一条命令就接着走，状态都在项目的 `state.db` 里。命令的完整说明在 `engine/cli.py` 的模块开头。
@@ -76,8 +78,12 @@ python -I engine/cli.py <命令> --project <项目目录> [--approver 名字]
 - **子代理只写任务书指定的输出文件。** 被拒时把 `violations` 原样转回同一个子代理，你不替它改。
 - **职责与范围每次写全。** 子代理先复述再动手，越界就停。格式见 `roles/_dispatch.md`。
 - **口径先定后测。** 看到结果之后不改口径、容差、负载。要改就出契约的新版本，重采基线。
+- **目标不因基线让步。** 基线达不到 SLA，不改 SLA、不改目标。工作点取单卡 QPS 最高的点，SLA 未达标记成基线状态；日常实验按相对改进和护栏判，SLA 只在终验卡。只有用户明确改目标，才升契约版本。
+- **一次只对当前 champion 改一项。** 依赖另一项未进 champion 的采纳项的叠加改动，不进内环单独开试次（等前一项进 champion，或放进终验组合做消融）；机制依赖某个上游前提（如 EP 已开、prof 能见对应通信）的候选，先核对前提，不成立就按机制不成立关闭并写清重开条件。
 - **保留全部样本。** 不丢慢请求，不挑轮次。
 - **凭据不落盘。** 对话里的密码、Token 只用于当前连接。
+- **基建归子代理。** 建容器、开隧道、配 SSH、下数据、装依赖，一律派 Executor。你不上测试机，不直连远端。
+- **引擎看不见的传输要记。** 用户答复、派发消息、子代理返回、质检结论、叫停子代理，发生后就跑一条 `transmit`，写清从谁到谁、传了什么、结果、落在哪。引擎自己的任务、回执、租约、评分、密封查询会自动上链，不重复记。
 - **engine 不改。** 运行中发现引擎该改，记进交接文档，交用户决定。
 - **skill 只经用户同意后修改。** skill 提案走引擎的 `proposal approve` 和 `release`。
 
@@ -103,7 +109,7 @@ python -I engine/cli.py <命令> --project <项目目录> [--approver 名字]
 python -I -m http.server <空闲端口> --bind 127.0.0.1 --directory <项目目录>
 ```
 
-打开 `http://127.0.0.1:<端口>/web/index.html`。工作目录建好后，第一次回复用户就附上这个地址和离线路径 `<项目目录>/web/index.html`，不要等用户来问。之后每次停下都带。
+打开 `http://127.0.0.1:<端口>/web/index.html`，交互链在 `web/chain.html`。工作目录建好后，第一次回复用户就附上这个地址和离线路径 `<项目目录>/web/index.html`，不要等用户来问。之后每次停下都带。
 
 ## 什么时候读哪个文件
 

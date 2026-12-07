@@ -11,10 +11,14 @@
   submit --task k003   收回执：校验子代理写的输出文件，通过才跳转状态
   status               看阶段、预算、champion、试次、任务
   render               从注册表生成 STATE.md
-  web                  从注册表生成离线 web（总览、阶段页、试次页、系统说明）
+  web                  从注册表生成离线 web（总览、交互链、阶段页、试次页、系统说明）
+  transmit             记一条交互链：用户答复、派发消息、子代理进度、质检、叫停。引擎自己的
+                       任务、回执、租约、评分、密封查询会自动上链，不用重复记。--file 可批量补记
   verify               校验事件日志的链、末条记录和工具层指纹；ok 为 true 才算完整
   人跑的命令（agent 不跑）：
   approve-contract --approver 名字      批契约，冻结契约和工具层指纹
+  waive-harness --trial t001 --approver 名字 --reason 原因
+                                       租约之后工具层变过，人批准这次测量数据仍可用于新评分
   add-budget --minutes N --approver 名字
   stop --approver 名字 --reason 原因      resume --approver 名字      deliver --approver 名字
   audit [--allow-legacy]               评测器审计：内置攻击清单逐条注入，按内置标准契约跑，全部拦下才记通过。
@@ -31,7 +35,7 @@
 project_complete 等，action 里写了接下来由谁做什么。契约把 audit 列为必停点而审计没过时，除摸底（survey）外不发任何任务。
 
 文件落点：
-  <项目>/contract.yaml、state.db（含链式事件日志）、tasks/、trials/、final/、STATE.md
+  <项目>/contract.yaml、state.db（含链式事件日志和 transmits 交互链）、tasks/、trials/、final/、STATE.md
   <skill>/experience/library.db   跨项目的经验库和发布表，第一次用到时自动建
   ~/.sixagents/chain.key          事件日志的 HMAC 密钥，丢了就无法再校验旧的链
   ~/.sixagents/heads/*.head       每个项目事件日志的末条记录，放在项目外，用来发现「删掉日志末尾」
@@ -50,6 +54,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # -I 下不会自动加路径
 from engine import audit as audit_mod  # noqa: E402
+from engine import chain as chain_mod  # noqa: E402
 from engine import common  # noqa: E402
 from engine import experience as exp_mod  # noqa: E402
 from engine import flow  # noqa: E402
@@ -62,7 +67,8 @@ from engine import vault as vault_mod  # noqa: E402
 from engine import webview  # noqa: E402
 from engine.registry import jload  # noqa: E402
 
-HUMAN_ONLY = {"approve-contract", "add-budget", "stop", "resume", "deliver", "audit", "seal", "proposal", "experience"}
+HUMAN_ONLY = {"approve-contract", "waive-harness", "add-budget", "stop", "resume", "deliver", "audit", "seal",
+              "proposal", "experience"}
 
 
 def build_parser():
@@ -86,8 +92,28 @@ def build_parser():
     p("verify", "校验事件日志和工具层指纹").add_argument("--audit", action="store_true", help="同时重跑评测器审计（只报告，不记）")
     p("metrics", "算内环度量")
 
+    t = p("transmit", "【主会话跑】记一条交互链")
+    t.add_argument("--file", default=None, help="批量 JSON 列表：每项字段同下面，英文键 key/at/time_note/from/to/...")
+    t.add_argument("--key", default=None, help="幂等键，同一条重跑不重复记")
+    t.add_argument("--at", default=None, help="发生时间，带时区，例如 2026-12-05T02:25:00+08:00；默认现在")
+    t.add_argument("--time-note", dest="time_note", default=None, help="时间怎么来的：精确 / 推定 / 未记录")
+    t.add_argument("--from", dest="from_who", default=None)
+    t.add_argument("--to", dest="to_who", default=None)
+    t.add_argument("--channel", default="消息", help="载体：命令、任务书、派发消息、产出文件、用户对话、远端直连")
+    t.add_argument("--purpose", default=None)
+    t.add_argument("--payload", default=None, help="传了什么")
+    t.add_argument("--result", default=None)
+    t.add_argument("--artifact", default=None, help="落在哪，写路径")
+    t.add_argument("--stage", default=None, help="环节，页面按它分组")
+    t.add_argument("--task", dest="task_id", default=None, help="关联的任务号")
+    t.add_argument("--actor", default="operator")
+
     a = p("approve-contract", "【人跑】批契约")
     a.add_argument("--approver", required=True)
+    a = p("waive-harness", "【人跑】豁免一条租约的工具层检查")
+    a.add_argument("--trial", required=True)
+    a.add_argument("--approver", required=True)
+    a.add_argument("--reason", required=True)
     a = p("add-budget", "【人跑】追加机时")
     a.add_argument("--minutes", type=int, required=True)
     a.add_argument("--approver", required=True)
@@ -170,9 +196,25 @@ def main(argv=None) -> int:
             finally:
                 v.close()
         if a.cmd == "resume":
+            ctx.require_contract()  # summary() 要读 goal/metrics，先把契约载入
             return _emit({"ok": True, "status": flow.resume(ctx, a.approver)})
         if a.cmd == "deliver":
+            ctx.require_contract()
             return _emit({"ok": True, "status": flow.deliver(ctx, a.approver)})
+        if a.cmd == "transmit":
+            if a.file:
+                return _emit({"ok": True, **chain_mod.record_many(ctx, chain_mod.load_batch(a.file), a.actor)})
+            item = {"key": a.key, "at": a.at, "time_note": a.time_note, "from": a.from_who,
+                    "to": a.to_who, "channel": a.channel, "purpose": a.purpose, "payload": a.payload,
+                    "result": a.result, "artifact": a.artifact, "stage": a.stage, "task_id": a.task_id}
+            added = chain_mod.record(ctx, item, a.actor)
+            return _emit({"ok": True, "added": 1 if added else 0, "skipped": [] if added else [a.key]})
+        if a.cmd == "approve-contract":
+            # 不走 require_contract：改版后文件哈希和冻结值不同，前置检查会先把这次合法批准挡住。
+            # approve_contract 自己读文件、校验并比对版本号。
+            return _emit({"ok": True, "status": flow.approve_contract(ctx, a.approver)})
+        if a.cmd == "waive-harness":
+            return _emit({"ok": True, **flow.waive_harness(ctx, a.trial, a.approver, a.reason)})
         ctx.require_contract()
         if a.cmd == "next":
             if a.redo:
@@ -209,8 +251,6 @@ def main(argv=None) -> int:
             return _emit(out)
         if a.cmd == "metrics":
             return _emit(metrics_mod.compute(ctx))
-        if a.cmd == "approve-contract":
-            return _emit({"ok": True, "status": flow.approve_contract(ctx, a.approver)})
         if a.cmd == "add-budget":
             return _emit({"ok": True, "budget": flow.add_budget(ctx, a.minutes, a.approver, a.reason)})
         if a.cmd == "stop":

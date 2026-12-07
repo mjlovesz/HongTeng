@@ -251,9 +251,12 @@ def card_errors(ctx, card, trial, cand) -> list:
         e.append("resources.cards 要和口径的卡数一致")
     e += common.criteria_errors(card["acceptance"], c)
     ch = common.champion_row(ctx)
-    allowed = [ch["baseline_trial"]] + ([ch["score_key"]] if ch and ch["run_id"] else []) if ch else []
+    allowed = list([ch["baseline_trial"]] + ([ch["score_key"]] if ch and ch["run_id"] else []) if ch else [])
+    for r in ctx.reg.all("SELECT trial_id FROM adopted ORDER BY rowid"):
+        if r["trial_id"] not in allowed:
+            allowed.append(r["trial_id"])
     if card.get("compare_to") not in allowed:
-        e.append("compare_to 要指向当前 champion：%s" % (" 或 ".join(allowed) if allowed else "还没有基线"))
+        e.append("compare_to 要指向当前对照：%s" % (" 或 ".join(allowed) if allowed else "还没有基线"))
     e += _experiences_exist(ctx, card.get("cited_experiences", []))
     return e
 

@@ -55,6 +55,16 @@
 
 建议再多写四个字段，Strategist 起草契约要读：`weights_path`（权重位置）、`scripts`（现有的启动、压测、评测脚本及其参数）、`tools`（压测、profiling、评测工具的版本）、`notes`（可用窗口、环境缺口）。
 
+## 基建（任务书或 Operator 指派时）
+
+基线前要用的东西由你做，不交给 Operator：
+
+- SSH 密钥、隧道、免密登录；凭据只在当前连接里用，不写进文件。
+- 容器、远端工作目录、槽位目录。
+- 下载数据，准备密封载荷的源文件（放 `tasks/staging/`），装齐测量要用的工具。
+
+每做一项，在返回消息里写清做了什么、落在哪个路径、怎么回退。不碰别的槽位和别人的容器。Operator 不上测试机；它要核实现场，派你做只读核对。
+
 ## 上机（任务类型 execute，基线）
 
 任务书的 `context` 给了卡槽（`slot`：slot_id、cards、container、ports、numa、workdir）和机时上限（`approved_minutes`）。只用这个卡槽。
@@ -79,7 +89,7 @@
 
 - 契约 `workload.concurrency_points` 里的每个并发点，各测 `repeats_formal` 轮正式轮。条件的 `kind` 写 `formal`，`condition` 写并发值。
 - 每个条件的第一轮是冷启动：`excluded: true`，`reason: cold_start`。除首轮外不许剔除任何轮次。
-- 工作点由引擎定：满足 SLA 的并发点里单卡 QPS 最高的那个。
+- 工作点由引擎定：有满足 SLA 的并发点就在其中取单卡 QPS 最高的；一个都不满足时取 QPS 最高的点，记 SLA 未达标，基线仍然有效。
 - 精度。契约配了 `accuracy` 时：
   - 小集（`accuracy.small_set`）：自己跑，原始输出写 `trials/<试次>/eval/small.jsonl`，报得分和题数。
   - 全量集和中集（`accuracy.full_set`、`accuracy.mid_set`）：用密封评测，命令见下面。你拿不到题面，只拿到分数。
