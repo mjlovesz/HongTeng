@@ -63,7 +63,3 @@ class Project:
 
     def tasks_dir(self) -> Path:
         return self.root / "tasks"
-
-    def library(self):
-        """跨项目的经验库与发布表。"""
-        return reg_mod.Registry(self.skill_dir / "experience" / "library.db", reg_mod.LIBRARY_SCHEMA)

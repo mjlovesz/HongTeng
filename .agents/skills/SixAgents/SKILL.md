@@ -65,7 +65,7 @@ python -I engine/cli.py <命令> --project <项目目录> [--approver 名字]
 | 你 | `submit --task k003` | 交回执。通过退出码 0；被拒退出码 2，带 `violations` |
 | 你 | `transmit` | 记一条交互链。`--file` 批量补记；`key` 相同跳过 |
 | 你 | `status`、`render`、`web`、`metrics`、`verify` | 看状态、生成 `STATE.md`、生成 web、算度量、校验日志 |
-| 用户明确答复后你跑 | `approve-contract`、`waive-harness`、`audit`、`seal`、`add-budget`、`stop`、`resume`、`deliver`、`proposal`、`experience invalidate` | 人跑的命令。没拿到用户的明确答复不许跑 |
+| 用户明确答复后你跑 | `approve-contract`、`waive-harness`、`audit`、`seal`、`add-budget`、`stop`、`resume`、`deliver`、`proposal`、`experience invalidate`、`experience migrate` | 人跑的命令。没拿到用户的明确答复不许跑 |
 | Executor | `vault-eval` | 密封评测，只返回分数 |
 
 每条命令幂等，跑完就退出。任何一步中断，重跑同一条命令就接着走，状态都在项目的 `state.db` 里。命令的完整说明在 `engine/cli.py` 的模块开头。
@@ -98,10 +98,25 @@ python -I engine/cli.py <命令> --project <项目目录> [--approver 名字]
 ├── tasks/             任务书 k00N.json 和回执
 ├── trials/<t00N>/     每个试次：card.yaml、implement.yaml、run/、verdict.yaml、prof/
 ├── final/             组合卡和终验的运行记录
+├── experience/        项目经验：entries/xNNN-*.md 和引用明细 cites.jsonl
 ├── distill/           skill 提案
 ├── reports/           需求确认单、模型结构报告、各生成器分析、最终报告、交接文档
 └── web/               引擎生成的离线页面，不手改
 ```
+
+## 经验库
+
+经验存 Markdown，一条一个文件，git 管版本。
+
+| 位置 | 内容 | 谁写 |
+|---|---|---|
+| `<项目目录>/experience/entries/*.md` | 项目经验，`x` 开头 | Reviewer 的裁定、`experience migrate` |
+| `experience/entries/*.md` | 跨项目共享经验，`L` 开头 | 外环 `proposal release` |
+| `experience/proposals/*.md` | skill 提案 | Distiller 交、引擎回放后落盘 |
+| `experience/releases.md` | 发布记录 | `proposal release` |
+| `experience/skill_use.md` | 哪些项目用了哪一版 | `approve-contract` |
+
+frontmatter 写编号、类型、状态、结论、证据、触发条件、作用域和统计；正文写细节。提案被拒或条目作废只改状态，不删文件，历史留在 git 里。子代理按角色读需要的那部分：Proposer 检索触发条件匹配的有效条目，Distiller 读项目的全部有效条目，Reviewer 写新条目。
 
 进度页这样起：先 `python -I engine/cli.py web --project <项目目录>`，再后台起静态服务，根目录用项目目录：
 

@@ -28,6 +28,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # -I 下不会自动加路径
 from engine import fixtures as F  # noqa: E402
+from engine import experience as exp  # noqa: E402
 from engine import flow  # noqa: E402
 from engine import render  # noqa: E402
 from engine import util  # noqa: E402
@@ -281,21 +282,16 @@ def replay(sample, root) -> dict:
 def _import_library(ctx, entries) -> dict:
     """项目开始前的共享库：EXPERIENCE.md 里状态为「有效」的历史条目。返回 样例编号 → 库编号。"""
     ids = {}
-    lib = ctx.library()
-    try:
-        for eid, e in entries.items():
-            if e["status"] != "有效":
-                continue
-            new = lib.next_id("L")
-            lib.run("INSERT INTO experiences(experience_id, kind, statement, trigger, scope, evidence, status, supersedes,"
-                    " depends_on, stats, origin, created_at, reviewed_by, note) VALUES(?,?,?,?,?,?,'valid',NULL,?,'{}',?,?,?,NULL)",
-                    new, e["kind"], e["statement"], jdump({"domains": ["*"], "topics": [], "change_types": []}),
-                    jdump({"model_families": ["*"], "hardware": ["*"], "cann": "*", "framework": "*"}),
-                    jdump(e["evidence"]), jdump([]), jdump({"project": "历史实验", "experience": eid}),
-                    util.now(), "weizhong")
-            ids[eid] = new
-    finally:
-        lib.close()
+    for eid, e in entries.items():
+        if e["status"] != "有效":
+            continue
+        new = exp.insert_entry(ctx, {
+            "kind": e["kind"], "statement": e["statement"],
+            "trigger": {"domains": ["*"], "topics": [], "change_types": []},
+            "scope": {"model_families": ["*"], "hardware": ["*"], "cann": "*", "framework": "*"},
+            "evidence": e["evidence"]}, "valid",
+            origin={"project": "历史实验", "experience": eid}, reviewed_by="weizhong", prefix="L")
+        ids[eid] = new
     return ids
 
 
@@ -380,8 +376,7 @@ def _replay(ctx, sample) -> dict:
                      "expected": cd["expected"]["ttft_ms"]["range"], "attribution": ATTR.get(e["head"].get("偏差归因"))}
     report["_adopted"] = flow.summary(ctx)["adopted"]
     report["_falsified"] = [x["assumption_key"] for x in ctx.reg.all("SELECT assumption_key FROM falsified")]
-    report["_experiences"] = {r["experience_id"]: r["statement"] for r in ctx.reg.all(
-        "SELECT experience_id, statement FROM experiences")}
+    report["_experiences"] = {r["experience_id"]: r["statement"] for r in exp.load_entries(ctx)}
     render.render(ctx)
     return report
 

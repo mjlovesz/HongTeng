@@ -16,9 +16,10 @@
 - `roles/se.md`：“经验回流怎么做”四步。
 - `templates/最终报告.md`、`templates/交接文档.md`。
 - `<项目目录>/STATE.md`：试次、经验条目、度量的清单从这里取。
+- `<项目目录>/experience/entries/`：项目经验条目，一条一个 Markdown，frontmatter 带编号、类型、状态和统计。
 - 任务书 `context.experiences`：本项目全部有效的经验条目。
 
-引擎流程里没有 `EXPERIENCE.md`。经验条目在 `STATE.md` 的“经验条目”表里。
+引擎流程里没有 `EXPERIENCE.md`。经验条目是项目目录下的 Markdown 文件，`STATE.md` 里有一份汇总表。
 
 ## 蒸馏（任务类型 distill）
 

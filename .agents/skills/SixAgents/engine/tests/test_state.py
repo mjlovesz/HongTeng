@@ -5,11 +5,11 @@ from pathlib import Path
 
 from engine import state
 from engine import util
-from engine.registry import GuardFailed, IllegalTransition, Registry, LIBRARY_SCHEMA, PROJECT_SCHEMA
+from engine.registry import GuardFailed, IllegalTransition, Registry, PROJECT_SCHEMA
 
 STATUSES = ["queued", "leased", "running", "scored", "invalid", "archived", "closed", "planned", "prepared",
             "deferred", "rejected", "proposed", "admitted", "in_trial", "pending", "valid", "invalidated",
-            "superseded", "needs_review", "replayed", "approved", "released_trial", "validated", "unknown"]
+            "superseded", "needs_review", "replayed", "approved", "released_trial", "validated", "revoked", "unknown"]
 
 
 def insert(reg, table, key, obj_id, kind=None, status=""):
@@ -46,10 +46,8 @@ class TransitionTableTest(unittest.TestCase):
                             reg.transition("trials", "trial_id", obj, new, state.transitions_for({"kind": kind}))
                     self.assertEqual(self.row_status(reg, "trials", "trial_id", obj), new if legal else cur)
 
-    def test_candidate_experience_proposal_tables(self):
-        cases = (("candidates", "candidate_id", state.CANDIDATE_TRANSITIONS, PROJECT_SCHEMA),
-                 ("experiences", "experience_id", state.EXPERIENCE_TRANSITIONS, PROJECT_SCHEMA),
-                 ("proposals", "proposal_id", state.PROPOSAL_TRANSITIONS, LIBRARY_SCHEMA))
+    def test_candidate_table_transitions(self):
+        cases = (("candidates", "candidate_id", state.CANDIDATE_TRANSITIONS, PROJECT_SCHEMA),)
         for table, key, allowed, schema in cases:
             reg = self.registry(schema)
             for cur in STATUSES:
@@ -65,6 +63,15 @@ class TransitionTableTest(unittest.TestCase):
                         with self.assertRaises(IllegalTransition, msg="%s：%s → %s" % (table, cur, new)):
                             reg.transition(table, key, obj, new, allowed)
                     self.assertEqual(self.row_status(reg, table, key, obj), new if legal else cur)
+
+    def test_file_store_statuses(self):
+        """经验和提案存文件，状态机只留在 state.py 里做文档和校验依据。"""
+        for table, allowed in (("experiences", state.EXPERIENCE_TRANSITIONS),
+                               ("proposals", state.PROPOSAL_TRANSITIONS)):
+            for cur, news in allowed.items():
+                self.assertTrue(news, table)
+                for new in news:
+                    self.assertIn(new, STATUSES, "%s：%s → %s 不在状态清单里" % (table, cur, new))
 
     def test_terminal_states_have_no_way_out(self):
         for table in state.TRIAL_TRANSITIONS.values():

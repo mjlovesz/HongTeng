@@ -95,9 +95,9 @@ class InnerLoopTest(EnvCase):
         self.assertEqual((el["eligible"], jload(el["reasons"])), (1, []))
         self.assertEqual(self.reg.one("SELECT status FROM trials WHERE trial_id=?", tid)["status"], "archived")
         self.assertEqual(self.reg.one("SELECT status FROM candidates WHERE candidate_id='c002'")["status"], "archived")
-        x = self.reg.one("SELECT status, stats FROM experiences WHERE experience_id='x001'")
+        x = exp.get(self.ctx, "x001")
         self.assertEqual(x["status"], "valid")
-        self.assertFalse(jload(x["stats"]).get("positive"))  # x001 是这次裁定新写的，不是被引用的条目，不记引用结果
+        self.assertFalse((x.get("stats") or {}).get("positive"))  # x001 是这次裁定新写的，不是被引用的条目，不记引用结果
         self.assertEqual(flow.next_task(self.ctx)["kind"], "propose")
 
     def test_next_hands_back_in_flight_task_instead_of_stacking_duplicates(self):
@@ -442,7 +442,7 @@ class OuterLoopTest(EnvCase):
         self.assertEqual(self.reg.one("SELECT status, score_key FROM finals JOIN champion ON champion.run_id=finals.run_id")["status"], "passed")
         n = flow.next_task(self.ctx)
         self.assertEqual((n["kind"], flow.summary(self.ctx)["phase"]), ("distill", "outer"))
-        x = self.reg.one("SELECT experience_id FROM experiences")["experience_id"]
+        x = [e for e in exp.load_entries(self.ctx) if e["source"] == "project"][0]["experience_id"]
         props = [{"layer": "L1", "target": x, "change": "add", "diff": "估图模式的收益前，先把图前准备按来源拆开",
                  "claim": {"metric": "calibration_error", "expected": "down"}, "evidence": [x]},
                 {"layer": "L2", "target": "strategies/ranking.yaml", "change": "edit", "diff": '{"gain": 0.8}',
@@ -463,13 +463,9 @@ class OuterLoopTest(EnvCase):
             proposals.release(self.ctx, "p002", "boss")
         proposals.approve(self.ctx, "p002", "boss")
         self.assertEqual(proposals.release(self.ctx, "p002", "boss")["version"], "v002")
-        lib = self.ctx.library()
-        try:
-            shared = lib.one("SELECT statement, origin, status FROM experiences WHERE experience_id='L001'")
-            self.assertEqual((json.loads(shared["origin"])["experience"], shared["status"]), (x, "valid"))
-            self.assertEqual(lib.meta_get("release_seq"), 2)
-        finally:
-            lib.close()
+        shared = exp.get(self.ctx, "L001")
+        self.assertEqual((shared["origin"]["experience"], shared["status"]), (x, "valid"))
+        self.assertEqual(proposals.current_seq(self.ctx), 2)
         self.assertEqual(Y.load_file(self.env.skill / "strategies" / "ranking.yaml"), {"gain": 0.8, "confidence": 0.5, "cost": 0.5})
         tc = proposals.transfer_check(self.ctx)
         self.assertEqual([c["status"] for c in tc["checks"]], ["released_trial", "released_trial"])
@@ -521,7 +517,7 @@ class OuterLoopTest(EnvCase):
         flow.request_stop(self.ctx, "boss", "够了")
         run_final(self.ctx, self.svc)
         n = flow.next_task(self.ctx)
-        x = self.reg.one("SELECT experience_id FROM experiences")["experience_id"]
+        x = [e for e in exp.load_entries(self.ctx) if e["source"] == "project"][0]["experience_id"]
         write_submit(self.ctx, n, [{"layer": "L1", "target": x, "change": "add", "diff": "d",
                                     "claim": {"metric": "human_interventions", "expected": expect}, "evidence": [x]}])
         flow.next_task(self.ctx)
@@ -532,11 +528,7 @@ class OuterLoopTest(EnvCase):
         """发布之后才开的项目：只建了目录，人还没插手（human_interventions 为 0），记为用的 v001。"""
         after = self.project(name)
         after.load_contract()
-        lib = self.ctx.library()
-        try:
-            lib.run("INSERT INTO skill_use(project, release_version, at) VALUES(?,?,?)", str(after.root), "1", F.iso(0))
-        finally:
-            lib.close()
+        proposals.record_skill_use(after, "1")
 
     def test_transfer_check_promotes_on_better(self):
         """迁移评测：发布后的项目比发布前好（人插手更少），试用版转已验证版。"""
@@ -632,7 +624,8 @@ class ReplayRulesTest(EnvCase):
         new = exp.insert_entry(ctx, {"kind": "practice", "statement": "要进共享库的新经验", "evidence": ["e"], "trigger": trig}, "valid", {})
         p = {"layer": "L1", "change": "add", "target": new}
         self.assertEqual(proposals.replay_one(ctx, p)["worse"], 0)  # 新经验排在老经验后面，挤不掉
-        ctx.reg.run("UPDATE experiences SET stats='{\"cited\": 5, \"positive\": 5}' WHERE experience_id=?", new)
+        for _ in range(5):
+            exp.record_cites(ctx, "t-replay", [new], "positive")  # 统计写回条目文件
         r = proposals.replay_one(ctx, p)
         self.assertEqual((r["ran"], r["worse"]), (1, 1))  # 新经验排到前面，被采纳的试次原先引用的条目被挤出前 1
         self.assertIn("不存在", proposals.replay_one(ctx, dict(p, target="x999"))["note"])
@@ -656,9 +649,9 @@ class ExperienceTest(EnvCase):
                                         "trigger": {"domains": ["*"], "topics": [], "change_types": []},
                                         "depends_on": [a]}, "valid", {})
         exp.invalidate(self.ctx, a, "版本变了，结论不再适用")
-        self.assertEqual(self.reg.one("SELECT status FROM experiences WHERE experience_id=?", a)["status"], "invalidated")
-        self.assertEqual(self.reg.one("SELECT status FROM experiences WHERE experience_id=?", d)["status"], "needs_review")
-        self.assertEqual(self.reg.one("SELECT note FROM experiences WHERE experience_id=?", a)["note"], "版本变了，结论不再适用")
+        self.assertEqual(exp.get(self.ctx, a)["status"], "invalidated")
+        self.assertEqual(exp.get(self.ctx, d)["status"], "needs_review")
+        self.assertEqual(exp.get(self.ctx, a)["note"], "版本变了，结论不再适用")
         with self.assertRaises(IllegalTransition):
             exp.invalidate(self.ctx, a, "再来一次")
         with self.assertRaises(LookupError):
@@ -669,9 +662,9 @@ class ExperienceTest(EnvCase):
         a, b, c = self.entries()
         hits = exp.retrieve(self.ctx, ["vllm"])
         self.assertEqual([h["experience_id"] for h in hits], [a])
-        self.assertEqual(jload(self.reg.one("SELECT stats FROM experiences WHERE experience_id=?", a)["stats"]).get("retrieved", 0), 0)
+        self.assertEqual((exp.get(self.ctx, a).get("stats") or {}).get("retrieved", 0), 0)
         exp.record_retrieved(self.ctx, [h["experience_id"] for h in hits])
-        self.assertEqual(jload(self.reg.one("SELECT stats FROM experiences WHERE experience_id=?", a)["stats"])["retrieved"], 1)
+        self.assertEqual(exp.get(self.ctx, a)["stats"]["retrieved"], 1)
         self.assertEqual([h["experience_id"] for h in exp.retrieve(self.ctx, ["operators"])], [b])
         self.assertEqual([h["experience_id"] for h in exp.retrieve(self.ctx, ["quant"])], [])  # 触发条件不沾边
         # 作用域不要求匹配时，硬件不同的待审条目仍然进不来：未审的条目不入检索
@@ -683,6 +676,21 @@ class ExperienceTest(EnvCase):
                   {"kind": "pitfall", "statement": "x", "evidence": []}):
             self.assertTrue(exp.entry_errors(e), e)
         self.assertEqual(exp.entry_errors({"kind": "pitfall", "statement": "x", "evidence": ["e"]}), [])
+
+    def test_migrate_legacy_table_to_markdown(self):
+        self.reg.run("CREATE TABLE experiences(experience_id TEXT PRIMARY KEY, kind TEXT, statement TEXT,"
+                     " trigger TEXT, scope TEXT, evidence TEXT, status TEXT, supersedes TEXT, depends_on TEXT,"
+                     " stats TEXT, origin TEXT, created_at TEXT, reviewed_by TEXT, note TEXT)")
+        self.reg.run("INSERT INTO experiences(experience_id, kind, statement, trigger, scope, evidence, status,"
+                     " stats, origin, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                     "x777", "pitfall", "旧库里的结论", '{"domains": ["vllm"]}',
+                     '{"model_families": ["*"], "hardware": ["*"], "cann": "*", "framework": "*"}',
+                     '["t001"]', "valid", '{"retrieved": 3, "cited": 1, "positive": 1}',
+                     '{"project": "old", "trial": "t001"}', "2026-12-01T00:00:00+08:00")
+        self.assertEqual(exp.migrate_legacy(self.ctx), {"entries": 1, "skipped": 0, "source": "state.db experiences"})
+        e = exp.get(self.ctx, "x777")
+        self.assertEqual((e["status"], e["trigger"]["domains"], e["stats"]["positive"]), ("valid", ["vllm"], 1))
+        self.assertEqual(exp.migrate_legacy(self.ctx)["skipped"], 1)
 
 
 class SchedulerTest(EnvCase):

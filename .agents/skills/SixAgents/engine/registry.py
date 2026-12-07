@@ -70,11 +70,6 @@ PROJECT_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS adopted(trial_id TEXT PRIMARY KEY, adopted_at TEXT)",
     "CREATE TABLE IF NOT EXISTS champion(id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER,"
     " baseline_trial TEXT, trial_ids TEXT, run_id TEXT, score_key TEXT, note TEXT, set_by TEXT, set_at TEXT)",
-    "CREATE TABLE IF NOT EXISTS experiences(experience_id TEXT PRIMARY KEY, kind TEXT, statement TEXT,"
-    " trigger TEXT, scope TEXT, evidence TEXT, status TEXT, supersedes TEXT, depends_on TEXT, stats TEXT,"
-    " origin TEXT, created_at TEXT, reviewed_by TEXT, note TEXT)",
-    "CREATE TABLE IF NOT EXISTS experiences_cites(trial_id TEXT, experience_id TEXT, outcome TEXT,"
-    " at TEXT)",
     "CREATE TABLE IF NOT EXISTS leases(lease_id TEXT PRIMARY KEY, trial_id TEXT, slot_id TEXT, status TEXT,"
     " granted_at TEXT, released_at TEXT, approved_minutes REAL, npu_minutes REAL, hostprof INTEGER,"
     " harness TEXT)",
@@ -94,21 +89,6 @@ PROJECT_SCHEMA = [
     "CREATE TABLE IF NOT EXISTS harness_waivers(lease_id TEXT PRIMARY KEY, trial_id TEXT, reason TEXT,"
     " actor TEXT, at TEXT)",
 ]
-
-LIBRARY_SCHEMA = [
-    "CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT)",
-    "CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, actor TEXT,"
-    " kind TEXT, ref TEXT, detail TEXT, prev TEXT, hash TEXT)",
-    "CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY, n INTEGER)",
-    "CREATE TABLE IF NOT EXISTS experiences(experience_id TEXT PRIMARY KEY, kind TEXT, statement TEXT,"
-    " trigger TEXT, scope TEXT, evidence TEXT, status TEXT, supersedes TEXT, depends_on TEXT, stats TEXT,"
-    " origin TEXT, created_at TEXT, reviewed_by TEXT, note TEXT)",
-    "CREATE TABLE IF NOT EXISTS proposals(proposal_id TEXT PRIMARY KEY, project TEXT, layer TEXT,"
-    " target TEXT, change TEXT, diff TEXT, claim TEXT, evidence TEXT, status TEXT, replay TEXT,"
-    " transfer TEXT, approved_by TEXT, version TEXT, created_at TEXT, note TEXT)",
-    "CREATE TABLE IF NOT EXISTS skill_use(project TEXT PRIMARY KEY, release_version TEXT, at TEXT)",
-]
-
 
 class Registry:
     def __init__(self, path, schema=PROJECT_SCHEMA):

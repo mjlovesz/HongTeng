@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from engine import common
+from engine import experience as exp
 from engine import metrics
 from engine import scheduler
 from engine.registry import jload
@@ -45,8 +46,8 @@ def render(ctx) -> Path:
             "%.6g" % sc["median"] if sc and sc["median"] is not None else "—",
             "区间外" if sc and sc["in_expected"] == 0 else ("区间内" if sc and sc["in_expected"] == 1 else "—")))
     lines += ["", "## 经验条目", "", "| 编号 | 类型 | 结论 | 状态 | 检索 | 引用（正/负） |", "|---|---|---|---|---|---|"]
-    for e in reg.all("SELECT * FROM experiences ORDER BY rowid"):
-        st = jload(e["stats"]) or {}
+    for e in exp.load_entries(ctx):
+        st = e.get("stats") or {}
         lines.append("| %s | %s | %s | %s | %s | %s / %s |" % (
             e["experience_id"], e["kind"], e["statement"], e["status"], st.get("retrieved", 0), st.get("positive", 0), st.get("negative", 0)))
     lines += ["", "## 度量", "", "| 度量 | 值 |", "|---|---|"]

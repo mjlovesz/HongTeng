@@ -454,15 +454,17 @@ def verdict(ctx, spec, data):
         e += _experiences_exist(ctx, [eid])
     if e:
         raise SubmitError(e)
+    ids = []
     for entry in exps:
         entry.setdefault("trigger", {"domains": [trial["generator"]], "topics": [], "change_types": []})
         entry.setdefault("scope", exp.default_scope(ctx))
-        exp.insert_entry(ctx, entry, "valid", {"project": ctx.contract["contract_id"], "trial": trial["trial_id"]},
-                        reviewed_by=data["reviewed_by"])
+        ids.append(exp.insert_entry(ctx, entry, "valid",
+                                    {"project": ctx.contract["contract_id"], "trial": trial["trial_id"]},
+                                    reviewed_by=data["reviewed_by"]))
     reg.run("INSERT INTO verdicts(trial_id, value, attribution, narrative, evidence, adopt, experiences, repeated_pitfalls,"
             " reviewed_by, reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
             trial["trial_id"], "adopt" if data["adopt"] else "not_adopted", data["attribution"], data["narrative"],
-            jdump(data["evidence"]), int(data["adopt"]), jdump([x.get("experience_id") for x in exps]),
+            jdump(data["evidence"]), int(data["adopt"]), jdump(ids),
             jdump(data.get("repeated_pitfalls") or []), data["reviewed_by"], util.now())
     # 归因为理论问题，就是实验卡上的假设被数据否定了，记入已证伪集：以后没有新证据不许再拿它提候选。
     # 这和采不采纳是两回事：改动可以有收益而推导是错的（样例 exp1 就是这样）。
@@ -613,16 +615,8 @@ def distill(ctx, spec, data):
         e += ["proposals[%d]：%s" % (i, x) for x in proposal_errors(p, ctx)]
     if e:
         raise SubmitError(e)
-    lib = ctx.library()
-    try:
-        for p in data:
-            pid = lib.next_id("p")
-            lib.run("INSERT INTO proposals(proposal_id, project, layer, target, change, diff, claim, evidence, status,"
-                    " created_at) VALUES(?,?,?,?,?,?,?,?, 'proposed',?)",
-                    pid, ctx.contract["contract_id"], p["layer"], p["target"], p["change"], p["diff"], jdump(p["claim"]),
-                    jdump(p["evidence"]), util.now())
-    finally:
-        lib.close()
+    for p in data:
+        proposals.create(ctx, p)
     out = proposals.replay_all(ctx)
     ctx.reg.meta_set("distilled", True)
     ctx.reg.log("agent", "distilled", None, {"proposals": len(data)})

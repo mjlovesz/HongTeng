@@ -1,39 +1,115 @@
 """外环：经验到 skill。提案 → 回放 → 人批 → 发布试用版 → 迁移评测 → 已验证版。
 
+提案、发布记录、skill 使用记录都存成文件，进 git；不再用 sqlite。
 回放只占 CPU：看提案有没有把已知的决策弄坏。它回答不了「提案有没有用」，那由迁移评测回答。
 """
 import json
+import re
 from pathlib import Path
 
 from engine import common
 from engine import experience as exp
 from engine import metrics as metrics_mod
-from engine import state
 from engine import util
 from engine import yamllite
-from engine.registry import jdump, jload
 
 BETTER = {"up": lambda a, b: a > b, "down": lambda a, b: a < b}
+FIELDS = ("proposal_id", "project", "layer", "target", "change", "diff", "claim", "evidence",
+          "status", "replay", "transfer", "approved_by", "version", "created_at", "note")
+
+
+def _dir(ctx) -> Path:
+    return Path(ctx.skill_dir) / "experience" / "proposals"
+
+
+def _files(ctx) -> list:
+    d = _dir(ctx)
+    return sorted(d.glob("*.md")) if d.is_dir() else []
+
+
+def _parse(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    parts = text.split("---", 2)
+    if not text.startswith("---") or len(parts) < 3:
+        raise ValueError("提案文件缺 frontmatter：" + path.name)
+    fm = yamllite.loads(parts[1]) or {}
+    if not isinstance(fm, dict):
+        raise ValueError("提案文件 frontmatter 不是映射：" + path.name)
+    return fm
+
+
+def _render(p: dict) -> str:
+    lines = ["---"]
+    for k in FIELDS:
+        if k in p and p[k] is not None:
+            lines.append("%s: %s" % (k, json.dumps(p[k], ensure_ascii=False)))
+    lines.append("---")
+    body = str(p.get("note") or "").strip()
+    diff = p.get("diff")
+    if diff:
+        try:
+            d = yamllite.loads(diff) if isinstance(diff, str) else diff
+        except yamllite.YamlError:
+            d = None
+        if isinstance(d, dict) and isinstance(d.get("old"), str) and isinstance(d.get("new"), str):
+            body += "\n\n## 改动\n\n原：\n\n    %s\n\n新：\n\n    %s" % (
+                d["old"].replace("\n", "\n    "), d["new"].replace("\n", "\n    "))
+        elif isinstance(diff, str):
+            body += "\n\n## 改动\n\n" + diff
+    return "\n".join(lines) + "\n\n# %s %s\n\n%s\n" % (
+        p.get("proposal_id", ""), p.get("target", ""), body)
+
+
+def _save(ctx, p: dict) -> None:
+    d = _dir(ctx)
+    d.mkdir(parents=True, exist_ok=True)
+    path = d / ("%s.md" % p["proposal_id"])
+    path.write_text(_render(p), encoding="utf-8")
+
+
+def load_all(ctx) -> list:
+    out = []
+    for f in _files(ctx):
+        try:
+            p = _parse(f)
+        except (ValueError, yamllite.YamlError):
+            continue
+        if p.get("project") in (None, ctx.contract["contract_id"]):
+            out.append(p)
+    return out
+
+
+def next_id(ctx) -> str:
+    n = 0
+    for f in _files(ctx):
+        m = re.match(r"^p(\d+)$", f.stem)
+        if m:
+            n = max(n, int(m.group(1)))
+    return "p%03d" % (n + 1)
+
+
+def create(ctx, p) -> dict:
+    """收下一条提案，编号、项目、状态和创建时间由引擎写。"""
+    row = dict(p)
+    row["proposal_id"] = row.get("proposal_id") or next_id(ctx)
+    row["project"] = ctx.contract["contract_id"]
+    row["status"] = "proposed"
+    row["created_at"] = util.now()
+    _save(ctx, row)
+    return row
 
 
 def _num(x) -> bool:
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
-def _lib_rows(ctx, statuses):
-    lib = ctx.library()
-    try:
-        return [dict(r) for r in lib.all("SELECT * FROM proposals WHERE project=? AND status IN (%s) ORDER BY proposal_id"
-                                         % ",".join("?" * len(statuses)), ctx.contract["contract_id"], *statuses)]
-    finally:
-        lib.close()
+def _with_status(ctx, statuses):
+    return [p for p in load_all(ctx) if p.get("status") in statuses]
 
 
 def pending(ctx) -> dict:
     """等人处理的提案和已发布的试用版。"""
-    rows = _lib_rows(ctx, ("replayed", "approved", "released_trial"))
-    for r in rows:
-        r["replay"], r["transfer"], r["claim"] = jload(r["replay"]), jload(r["transfer"]), jload(r["claim"])
+    rows = _with_status(ctx, ("replayed", "approved", "released_trial"))
     return {"awaiting": [r for r in rows if r["status"] in ("replayed", "approved")],
             "released": [r for r in rows if r["status"] == "released_trial"]}
 
@@ -42,15 +118,15 @@ def replay_one(ctx, p) -> dict:
     layer, change = p["layer"], p["change"]
     reg = ctx.reg
     if layer == "L1" and change == "add" and str(p["target"]).startswith("x"):
-        row = reg.one("SELECT * FROM experiences WHERE experience_id=?", p["target"])
-        if not row or row["status"] != "valid":
+        row = exp.get(ctx, p["target"])
+        if not row or row.get("status") != "valid":
             return {"ran": 0, "worse": 0, "note": "经验条目不存在或已不在有效状态"}
         adopted = reg.all("SELECT t.trial_id, t.generator, t.cited_experiences FROM trials t JOIN adopted a ON a.trial_id=t.trial_id"
                           " WHERE t.kind='normal'")
         top_k = int(ctx.contract.get("retrieval", {}).get("top_k", 8))
         ran = worse = 0
         for t in adopted:
-            cited = set(jload(t["cited_experiences"]) or [])
+            cited = set(json.loads(t["cited_experiences"] or "[]"))
             if not cited:
                 continue
             # 这条经验在本项目里本来就能检索到。模拟一个自己没有这条经验的项目：回放前把它剔掉再看前 k 名
@@ -98,26 +174,29 @@ def replay_one(ctx, p) -> dict:
 
 def replay_all(ctx) -> list:
     out = []
-    for p in _lib_rows(ctx, ("proposed",)):
-        lib = ctx.library()
-        try:
-            r = replay_one(ctx, p)
-            status = "replayed" if r["worse"] == 0 else "revoked"
-            lib.run("UPDATE proposals SET replay=?, status=? WHERE proposal_id=?", jdump(r), status, p["proposal_id"])
-            lib.log("engine", "proposal_replayed", p["proposal_id"], dict(r, status=status))
-        finally:
-            lib.close()
-        out.append(dict(proposal_id=p["proposal_id"], layer=p["layer"], target=p["target"], status=status, replay=r))
+    for p in _with_status(ctx, ("proposed",)):
+        r = replay_one(ctx, p)
+        p["status"] = "replayed" if r["worse"] == 0 else "revoked"
+        p["replay"] = r
+        _save(ctx, p)
+        out.append(dict(proposal_id=p["proposal_id"], layer=p["layer"], target=p["target"], status=p["status"], replay=r))
     return out
 
 
 def _get(ctx, pid):
-    lib = ctx.library()
-    row = lib.one("SELECT * FROM proposals WHERE proposal_id=? AND project=?", pid, ctx.contract["contract_id"])
-    lib.close()
-    if not row:
-        raise LookupError("没有这个提案：" + str(pid))
-    return dict(row)
+    for p in load_all(ctx):
+        if p.get("proposal_id") == pid:
+            return p
+    raise LookupError("没有这个提案：" + str(pid))
+
+
+def _move(ctx, p, status, **extra):
+    if status not in ("replayed", "approved", "released_trial", "validated", "revoked"):
+        raise ValueError("不认识的状态：" + status)
+    p.update(extra)
+    p["status"] = status
+    _save(ctx, p)
+    return p
 
 
 def approve(ctx, pid, approver) -> dict:
@@ -126,24 +205,12 @@ def approve(ctx, pid, approver) -> dict:
     p = _get(ctx, pid)
     if p["status"] != "replayed":
         raise ValueError("提案 %s 现在是 %s，只有回放通过的可以批准" % (pid, p["status"]))
-    lib = ctx.library()
-    try:
-        lib.transition("proposals", "proposal_id", pid, "approved", state.PROPOSAL_TRANSITIONS, actor="human:" + approver)
-        lib.run("UPDATE proposals SET approved_by=? WHERE proposal_id=?", approver, pid)
-    finally:
-        lib.close()
-    return _get(ctx, pid)
+    return _move(ctx, p, "approved", approved_by=approver)
 
 
 def revoke(ctx, pid, approver, note) -> dict:
     p = _get(ctx, pid)
-    lib = ctx.library()
-    try:
-        lib.transition("proposals", "proposal_id", pid, "revoked", state.PROPOSAL_TRANSITIONS, actor="human:" + str(approver), detail={"note": note})
-        lib.run("UPDATE proposals SET note=? WHERE proposal_id=?", note, pid)
-    finally:
-        lib.close()
-    return _get(ctx, pid)
+    return _move(ctx, p, "revoked", note=note, approved_by=None)
 
 
 def _apply_text(skill_dir, p):
@@ -166,51 +233,95 @@ def _apply_text(skill_dir, p):
         path.write_text(text, encoding="utf-8")
 
 
+def _releases(ctx) -> list:
+    p = Path(ctx.skill_dir) / "experience" / "releases.md"
+    if not p.is_file():
+        return []
+    rows = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 4 and re.match(r"^v\d{3}$", cells[0]):
+            rows.append({"version": cells[0], "proposal_id": cells[1], "project": cells[2], "at": cells[3]})
+    return rows
+
+
 def release(ctx, pid, approver) -> dict:
     """人批后发布试用版。L1 的经验进共享库；L0、L2 的文字改动应用到 skill 文件。"""
     p = _get(ctx, pid)
     if p["status"] != "approved":
         raise ValueError("提案 %s 现在是 %s，要人批准后才能发布" % (pid, p["status"]))
-    lib = ctx.library()
-    try:
-        seq = int(lib.meta_get("release_seq", 0)) + 1
-        version = "v%03d" % seq
-        if p["layer"] == "L1" and p["change"] == "add":
-            row = ctx.reg.one("SELECT * FROM experiences WHERE experience_id=?", p["target"])
-            if not row or row["status"] != "valid":
-                raise ValueError("经验条目不在有效状态，不能发布")
-            eid = lib.next_id("L")
-            lib.run("INSERT INTO experiences(experience_id, kind, statement, trigger, scope, evidence, status, stats, origin,"
-                    " created_at, reviewed_by) VALUES(?,?,?,?,?,?, 'valid',?,?,?,?)",
-                    eid, row["kind"], row["statement"], row["trigger"], row["scope"], row["evidence"], jdump({}),
-                    jdump({"project": ctx.contract["contract_id"], "experience": row["experience_id"]}), util.now(), approver)
-        elif p["layer"] == "L2" and str(p["target"]).endswith("ranking.yaml"):
-            w = dict(common.ranking_weights(ctx), **yamllite.loads(p["diff"]))
-            path = Path(ctx.skill_dir) / "strategies" / "ranking.yaml"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(w, indent=2) + "\n", encoding="utf-8")
-        else:
-            _apply_text(ctx.skill_dir, p)
-        lib.run("UPDATE proposals SET status='released_trial', version=?, approved_by=? WHERE proposal_id=?", version, approver, pid)
-        lib.meta_set("release_seq", seq)
-        lib.log("human:" + str(approver), "proposal_released", pid, {"version": version})
-    finally:
-        lib.close()
-    return _get(ctx, pid)
+    seq = len(_releases(ctx)) + 1
+    version = "v%03d" % seq
+    if p["layer"] == "L1" and p["change"] == "add":
+        row = exp.get(ctx, p["target"])
+        if not row or row.get("status") != "valid":
+            raise ValueError("经验条目不在有效状态，不能发布")
+        seed = {k: v for k, v in row.items()
+                if k in ("kind", "statement", "trigger", "scope", "evidence", "supersedes", "depends_on", "body")}
+        eid = exp.insert_entry(ctx, seed, "valid",
+                               origin={"project": ctx.contract["contract_id"], "experience": row["experience_id"]},
+                               reviewed_by=approver, prefix="L")
+        p["note"] = (p.get("note") or "") + ("\n发布为共享条目 %s" % eid)
+    elif p["layer"] == "L2" and str(p["target"]).endswith("ranking.yaml"):
+        w = dict(common.ranking_weights(ctx), **yamllite.loads(p["diff"]))
+        path = Path(ctx.skill_dir) / "strategies" / "ranking.yaml"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(w, indent=2) + "\n", encoding="utf-8")
+    else:
+        _apply_text(ctx.skill_dir, p)
+    _move(ctx, p, "released_trial", version=version, approved_by=approver)
+    d = Path(ctx.skill_dir) / "experience"
+    d.mkdir(parents=True, exist_ok=True)
+    log = d / "releases.md"
+    if not log.is_file():
+        log.write_text("# skill 发布记录\n\n| 版本 | 提案 | 项目 | 时间 |\n|---|---|---|---|\n", encoding="utf-8")
+    text = log.read_text(encoding="utf-8")
+    text = text.rstrip("\n") + "\n| %s | %s | %s | %s |\n" % (version, pid, ctx.contract["contract_id"], util.now())
+    log.write_text(text, encoding="utf-8")
+    return p
+    return p
+
+
+def current_seq(ctx) -> int:
+    """当前 skill 发布序号（releases.md 的行数）。"""
+    return len(_releases(ctx))
+
+
+def skill_uses(ctx) -> list:
+    p = Path(ctx.skill_dir) / "experience" / "skill_use.md"
+    if not p.is_file():
+        return []
+    out = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) >= 3 and cells[0].startswith(("C:/", "C:\\", "/")):
+            out.append({"project": cells[0], "release_version": cells[1], "at": cells[2]})
+    return out
+
+
+def record_skill_use(ctx, version, project=None) -> None:
+    d = Path(ctx.skill_dir) / "experience"
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / "skill_use.md"
+    project = str(project or ctx.root)
+    rows = skill_uses(ctx)
+    rows = [r for r in rows if r["project"] != project]
+    rows.append({"project": project, "release_version": str(version or 0), "at": util.now()})
+    lines = ["# skill 使用记录", "", "| 项目 | 发布版本 | 时间 |", "|---|---|---|"]
+    for r in rows:
+        lines.append("| %s | %s | %s |" % (r["project"], r["release_version"], r["at"]))
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def transfer_check(ctx) -> dict:
     """迁移评测：比较用这一版前后的项目，提案声称的效果有没有出现。"""
     from engine.project import Project
     out = []
-    rows = _lib_rows(ctx, ("released_trial",))
-    lib = ctx.library()
-    try:
-        uses = [dict(r) for r in lib.all("SELECT project, release_version FROM skill_use")]
-    finally:
-        lib.close()
+    rows = _with_status(ctx, ("released_trial",))
+    uses = skill_uses(ctx)
     for p in rows:
-        metric, expect = jload(p["claim"])["metric"], jload(p["claim"])["expected"]
+        claim = p.get("claim") or {}
+        metric, expect = claim["metric"], claim["expected"]
         before, after, detail = [], [], []
         for u in uses:
             path = Path(u["project"])
@@ -228,27 +339,22 @@ def transfer_check(ctx) -> dict:
             if not _num(m):
                 continue
             ver = int(str(u["release_version"] or 0))
-            group = after if (p["version"] and ver >= int(p["version"][1:])) else before
+            group = after if (p.get("version") and ver >= int(p["version"][1:])) else before
             group.append(m)
             detail.append({"project": path.name, "release_seq": ver, "metric": m})
         mean = lambda xs: sum(xs) / len(xs) if xs else None
         better = bool(after and before and BETTER[expect](mean(after), mean(before)))
         worse = bool(after and before and BETTER[{"up": "down", "down": "up"}[expect]](mean(after), mean(before)))
         res = {"projects": detail, "mean_before": mean(before), "mean_after": mean(after), "better": better, "worse": worse}
-        lib = ctx.library()
-        try:
-            if better and not worse:
-                lib.transition("proposals", "proposal_id", p["proposal_id"], "validated", state.PROPOSAL_TRANSITIONS,
-                               detail=res)
-                status = "validated"
-            elif worse and len(after) >= 2:
-                lib.transition("proposals", "proposal_id", p["proposal_id"], "revoked", state.PROPOSAL_TRANSITIONS,
-                               detail=res)
-                status = "revoked"
-            else:
-                status = p["status"]
-            lib.run("UPDATE proposals SET transfer=?, status=? WHERE proposal_id=?", jdump(res), status, p["proposal_id"])
-        finally:
-            lib.close()
+        if better and not worse:
+            _move(ctx, p, "validated", transfer=res)
+            status = "validated"
+        elif worse and len(after) >= 2:
+            _move(ctx, p, "revoked", transfer=res)
+            status = "revoked"
+        else:
+            p["transfer"] = res
+            _save(ctx, p)
+            status = p["status"]
         out.append(dict(res, proposal_id=p["proposal_id"], status=status))
     return {"checks": out}

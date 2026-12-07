@@ -19,8 +19,10 @@ from pathlib import Path
 
 from engine import chain as chain_mod
 from engine import common
+from engine import experience as exp_mod
 from engine import flow
 from engine import metrics as metrics_mod
+from engine import proposals as proposals_mod
 from engine import scheduler
 from engine import util
 from engine.registry import jload
@@ -385,21 +387,6 @@ def _event_detail(kind, d) -> str:
     return _detail(d)
 
 
-def _lib_rows(ctx, sql, *args) -> list:
-    """共享库只读查询。库还没建就当空。"""
-    p = Path(ctx.skill_dir) / "experience" / "library.db"
-    if not p.is_file():
-        return []
-    try:
-        con = sqlite3.connect("file:%s?mode=ro" % p.as_posix(), uri=True)
-        con.row_factory = sqlite3.Row
-        try:
-            return [dict(r) for r in con.execute(sql, args).fetchall()]
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return []
-
 
 def _sealed_payloads(ctx) -> dict:
     p = Path(ctx.tasks_root) / "vault" / "vault.db"
@@ -586,9 +573,8 @@ def _stage_count(ctx, s, key) -> str:
         return {"passed": "终验通过", "failed": "终验没过", "planned": "组合卡在审",
                 "approved": "组合卡已批，等终验", "abandoned": "旧终验已作废"}.get(fin["status"], "未开始") if fin else "未开始"
     if key == "outer":
-        p = _lib_rows(ctx, "SELECT COUNT(*) AS n FROM proposals WHERE project=?",
-                      ctx.contract["contract_id"])
-        return "提案 %d 条" % (p[0]["n"] if p else 0)
+        n = len([x for x in proposals_mod.load_all(ctx) if x.get("project") == ctx.contract["contract_id"]])
+        return "提案 %d 条" % n
     if key == "done":
         return "已结束" if s.get("phase") == "done" else "未到达"
     return ""
@@ -867,7 +853,7 @@ def _auto_item(kind, d, ref, seq, at, actor, trials, tasks):
                 "按新基线重提候选", "state.db", "立项")
     if kind == "experience_invalidated":
         return (str(actor), "经验库", "命令", "作废经验", ref, d.get("reason") or "—",
-                "experience/library.db", "外环")
+                "experience/entries/%s*.md" % ref, "外环")
     if kind == "evaluator_audit":
         return (str(actor), "引擎", "命令", "评测器审计", "内置攻击清单",
                 "通过" if d.get("passed") else "没过：%s" % _detail(d.get("failures")), "state.db", "立项")
@@ -1572,32 +1558,31 @@ def _stage_outer(ctx, s) -> str:
     out = ['<h2>当前进展</h2>']
 
     # 先给 skill 提案：人最关心这次会改 skill 的哪几处
-    props = _lib_rows(ctx, "SELECT * FROM proposals WHERE project=? ORDER BY rowid", ctx.contract["contract_id"])
+    props = [p for p in proposals_mod.load_all(ctx) if p.get("project") == ctx.contract["contract_id"]]
     rows = []
     for p in props:
-        claim = _dict(p["claim"])
+        claim = _dict(p.get("claim"))
         rows.append(['<code>%s</code>' % esc(p["proposal_id"]), esc(p["layer"]), esc(p["target"]),
                      esc(p["change"]), badge(*PROP_STATUS.get(p["status"], (p["status"], "dim"))),
                      esc("%s %s" % (claim.get("metric", ""), claim.get("expected", ""))),
-                     esc(p["version"] or "—"), esc(p["approved_by"] or "—")])
+                     esc(p.get("version") or "—"), esc(p.get("approved_by") or "—")])
     out.append('<h3>skill 提案</h3>')
     out.append(table(["编号", "层", "目标", "改法", "状态", "声称效果", "发布版本", "批准人"], rows))
-    out.append('<p class="small muted">上表是引擎库里的历史提案。本轮蒸馏由 Operator 直接派 Distiller，'
-               '产物在 <code>distill/proposals_r2.yaml</code>（6 条 L0 有界改动），未进引擎库，待用户逐条批准。</p>')
-    if not props:
-        out.append('<p class="small muted">引擎库里没有本轮提案登记。本轮蒸馏由 Operator 直接派 Distiller，'
-                   '产物在 <code>distill/proposals_r2.yaml</code>，共 6 条 L0 有界改动，待用户逐条批准。</p>')
+    out.append('<p class="small muted">提案与发布记录都是文件：<code>experience/proposals/*.md</code>、'
+               '<code>experience/releases.md</code>，直接进 git。本轮蒸馏由 Operator 直接派 Distiller，'
+               '7 条在 <code>distill/proposals_r2.yaml</code>，未登记为提案。</p>')
 
     rows = []
-    for x in ctx.reg.all("SELECT * FROM experiences ORDER BY rowid"):
-        st = _dict(x["stats"])
+    for x in exp_mod.load_entries(ctx):
+        st = x.get("stats") or {}
         rows.append(['<code>%s</code>' % esc(x["experience_id"]), esc(x["kind"]), esc(x["statement"]),
                      badge({"valid": "有效", "pending": "待审", "needs_review": "待复核",
-                            "invalidated": "已作废", "superseded": "被替代"}.get(x["status"], x["status"]),
-                           "ok" if x["status"] == "valid" else "dim"),
-                     esc(st.get("retrieved", 0)), esc("%s / %s" % (st.get("positive", 0), st.get("negative", 0)))])
-    out.append('<h3>本项目的经验条目</h3>')
-    out.append(table(["编号", "类型", "结论", "状态", "被检索", "引用正/负"], rows))
+                            "invalidated": "已作废", "superseded": "被替代"}.get(x.get("status"), x.get("status")),
+                           "ok" if x.get("status") == "valid" else "dim"),
+                     esc(st.get("retrieved", 0)), esc("%s / %s" % (st.get("positive", 0), st.get("negative", 0))),
+                     esc("共享库" if x.get("source") == "library" else "本项目")])
+    out.append('<h3>经验条目</h3>')
+    out.append(table(["编号", "类型", "结论", "状态", "被检索", "引用正/负", "来源"], rows))
 
     out.append('<div class="panel"><h2 class="plain">外环一段路</h2><div class="flow">'
                '<span class="fs">项目经验</span><span class="ar">→</span><span class="fs">蒸馏</span>'
@@ -1872,10 +1857,10 @@ def _trial_page(ctx, t) -> str:
             for e in exps:
                 if isinstance(e, dict):
                     rows.append([esc(e.get("kind")), esc(e.get("statement")), esc("、".join(e.get("evidence") or []))])
-                else:
-                    r = ctx.reg.one("SELECT kind, statement, evidence FROM experiences WHERE experience_id=?", e)
-                    rows.append([esc(r["kind"] if r else "—"), esc(r["statement"] if r else e),
-                                 esc("、".join(_list(r["evidence"])) if r else "—")])
+                elif e:
+                    r = exp_mod.get(ctx, e)
+                    rows.append([esc(r.get("kind") if r else "—"), esc(r.get("statement") if r else e),
+                                 esc("、".join(_list(r.get("evidence"))) if r else "—")])
             body.append('<h3>这次裁定写下的经验（待审）</h3>')
             body.append(table(["类型", "结论", "证据"], rows))
 
@@ -1883,7 +1868,7 @@ def _trial_page(ctx, t) -> str:
     if cited:
         rows = []
         for eid in cited:
-            r = ctx.reg.one("SELECT statement FROM experiences WHERE experience_id=?", eid)
+            r = exp_mod.get(ctx, eid)
             rows.append(['<code>%s</code>' % esc(eid), esc(r["statement"] if r else "已不在库里")])
         body.append('<h3>被这个试次引用的经验</h3>')
         body.append(table(["编号", "结论"], rows))

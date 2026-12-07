@@ -123,14 +123,7 @@ def approve_contract(ctx, approver):
         reg.meta_set("start_at", util.now())
     if not first and frozen != sha:
         reg.meta_set("stop_requested", None)
-    lib = ctx.library()
-    try:
-        ver = lib.meta_get("release_seq", 0)
-        lib.run("INSERT INTO skill_use(project, release_version, at) VALUES(?,?,?) ON CONFLICT(project) DO UPDATE SET"
-                " release_version=excluded.release_version, at=excluded.at", str(ctx.root), ver, util.now())
-        lib.log("human", "skill_use", str(ctx.root), {"release_seq": ver, "skill_version": common.skill_version(ctx.skill_dir)})
-    finally:
-        lib.close()
+    proposals.record_skill_use(ctx, proposals.current_seq(ctx))
     reg.log("human:" + approver, "contract_approved", obj["contract_id"],
             {"version": obj["version"], "sha256": sha, "harness": ctx.harness, "rebaseline": rebaseline})
     return summary(ctx)
@@ -475,7 +468,7 @@ def verdict_context(ctx, trial) -> dict:
         card.get("compare_to") or common.baseline_trial(ctx) or "")}
     cited = []
     for eid in (jload(trial["cited_experiences"]) or []):
-        row = ctx.reg.one("SELECT statement FROM experiences WHERE experience_id=?", eid)
+        row = exp.get(ctx, eid)
         if row:
             cited.append({"experience_id": eid, "statement": row["statement"]})
     return {"trial_id": tid, "title": trial["title"], "generator": trial["generator"], "card": "trials/%s/card.yaml" % tid,
@@ -774,10 +767,10 @@ def _choose_distill(ctx, as_is=False):
         reg.log("engine", "outer_started", None, {"as_is": as_is})
     if not reg.meta_get("distilled"):
         experiences = []
-        for r in reg.all("SELECT * FROM experiences WHERE status='valid'"):
-            e = dict(r)
-            for k in ("trigger", "scope", "stats", "evidence"):
-                e[k] = jload(e[k])
+        for e in exp.load_entries(ctx, status="valid"):
+            e = dict(e)
+            e.pop("body", None)
+            e.pop("path", None)
             e.pop("created_at", None)
             experiences.append(e)
         return make_task(ctx, "distill", None, "Distiller", "把项目经验蒸馏成 skill 提案",

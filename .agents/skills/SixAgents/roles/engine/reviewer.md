@@ -121,7 +121,7 @@
 | `trigger` | 可选。什么情况下检索到它：`domains`、`topics`、`change_types`。不写就用本试次的生成器 |
 | `scope` | 可选。适用的模型、硬件、CANN、框架。不写就用契约的 `env` |
 
-条目写完就进项目经验库，后面的提案任务会检索到。
+条目写完就进项目经验库 `<项目目录>/experience/entries/`，后面的提案任务会检索到。
 
 ## 审组合卡（任务类型 review_final）
 

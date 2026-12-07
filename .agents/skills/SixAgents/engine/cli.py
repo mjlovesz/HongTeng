@@ -25,7 +25,7 @@
                                        它是改过 engine 之后的自测；契约的 mandatory_stops 里列了 audit，才在上机前必停
   seal --payload 名字 --file 载荷.json    登记密封载荷
   proposal approve|revoke|release --id p001 --approver 名字；proposal transfer-check
-  experience invalidate --id x001 --reason 原因
+  experience invalidate --id x001 --reason 原因；experience migrate（旧 state.db 迁成 Markdown）
   Executor 跑的命令（只返回分数）：
   vault-eval --payload 名字 --endpoint 服务地址 --trial 试次编号
 只依赖标准库。输出一律是 UTF-8 的 JSON。
@@ -36,7 +36,11 @@ project_complete 等，action 里写了接下来由谁做什么。契约把 audi
 
 文件落点：
   <项目>/contract.yaml、state.db（含链式事件日志和 transmits 交互链）、tasks/、trials/、final/、STATE.md
-  <skill>/experience/library.db   跨项目的经验库和发布表，第一次用到时自动建
+  <skill>/experience/entries/     跨项目经验库，一条一个 Markdown，进 git
+  <skill>/experience/proposals/   外环提案，一条一个 Markdown
+  <skill>/experience/releases.md、skill_use.md   发布记录和使用记录，Markdown 表
+  <项目>/experience/entries/      项目经验，x 开头，进项目 git
+  <项目>/experience/cites.jsonl   引用明细
   ~/.sixagents/chain.key          事件日志的 HMAC 密钥，丢了就无法再校验旧的链
   ~/.sixagents/heads/*.head       每个项目事件日志的末条记录，放在项目外，用来发现「删掉日志末尾」
 
@@ -147,7 +151,7 @@ def build_parser():
     a.add_argument("--note", default="未写原因")
 
     a = p("experience", "【人跑】经验库")
-    a.add_argument("action", choices=["invalidate", "list"])
+    a.add_argument("action", choices=["invalidate", "list", "migrate"])
     a.add_argument("--id", default=None)
     a.add_argument("--reason", default="未写原因")
     return ap
@@ -271,8 +275,13 @@ def main(argv=None) -> int:
             if a.action == "invalidate":
                 exp_mod.invalidate(ctx, a.id, a.reason)
                 return _emit({"ok": True, "id": a.id})
-            rows = ctx.reg.all("SELECT experience_id, kind, statement, status, stats FROM experiences ORDER BY rowid")
-            return _emit([dict(r, stats=json.loads(r["stats"] or "{}")) for r in rows])
+            if a.action == "migrate":
+                return _emit(dict(exp_mod.migrate_legacy(ctx), ok=True))
+            rows = exp_mod.load_entries(ctx)
+            return _emit([{"experience_id": r.get("experience_id"), "kind": r.get("kind"),
+                           "statement": r.get("statement"), "status": r.get("status"),
+                           "stats": r.get("stats") or {}, "source": r.get("source"),
+                           "path": r.get("path")} for r in rows])
     except Exception as ex:
         viol = getattr(ex, "violations", None)
         return _emit({"ok": False, "error": str(ex), "violations": viol}, 2)

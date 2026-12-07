@@ -1,4 +1,7 @@
 """度量。内环度量每个项目自动算，外环和元环读它。审计用的试次（generator 为 audit）不计入。"""
+import json
+from pathlib import Path
+
 from engine import util
 from engine.registry import jload
 
@@ -44,7 +47,13 @@ def compute(ctx) -> dict:
     out["repeated_pitfall_rate"] = round(len(rep) / len(failed), 4) if failed else 0.0
     out["unattributed_rate"] = round(sum(1 for v in verdicts if v["attribution"] == "unattributed") / len(verdicts), 4) if verdicts else 0.0
 
-    cites = [r["outcome"] for r in reg.all("SELECT outcome FROM experiences_cites")]
+    cites = []
+    for line in (Path(ctx.root) / "experience" / "cites.jsonl").read_text(encoding="utf-8").splitlines() \
+            if (Path(ctx.root) / "experience" / "cites.jsonl").is_file() else []:
+        try:
+            cites.append(json.loads(line)["outcome"])
+        except (ValueError, KeyError, TypeError):
+            continue
     pos = sum(1 for o in cites if o == "positive")
     out["experience_hit_quality"] = round(pos / len(cites), 4) if cites else 0.0
 

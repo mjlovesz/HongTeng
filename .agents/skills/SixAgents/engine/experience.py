@@ -1,28 +1,107 @@
-"""经验库。每条经验是结构化记录：什么时候用、在哪些条件下成立、证据是什么、被引用后结果如何。
+"""经验库：一条经验一份 Markdown，frontmatter 写字段，正文写结论和细节。
 
-项目作用域的条目在项目注册表里（x 开头），跨项目的在 skill 的 experience/library.db（L 开头）。
+共享库在 `<skill>/experience/entries/`（L 开头），项目库在 `<项目>/experience/entries/`（x 开头）。
+文件直接进 git，版本控制靠提交记录；引擎不再把经验写进 sqlite。
 检索按触发条件和作用域匹配，未审的条目不入检索。前提被推翻时，依赖它的条目标为待复核。
 """
+import json
 import re
+from pathlib import Path
 
 from engine import state
 from engine import util
-from engine.registry import jdump, jload
+from engine import yamllite
 
 KINDS = ("pitfall", "practice", "corrected", "checkpoint")
+FIELDS = ("experience_id", "kind", "status", "statement", "scope", "trigger", "evidence", "stats",
+          "supersedes", "depends_on", "origin", "reviewed_by", "created_at", "note")
 
 
-def _reg_for(ctx, exp_id):
-    return ctx.library() if str(exp_id).startswith("L") else ctx.reg
+def _entries_dir(ctx, eid) -> Path:
+    if str(eid).startswith("L"):
+        return Path(ctx.skill_dir) / "experience" / "entries"
+    return Path(ctx.root) / "experience" / "entries"
+
+
+def _slug(text) -> str:
+    s = re.sub(r"[\s/\\:*?\"<>|]+", "-", str(text or "entry").strip())
+    return s[:40].strip("-") or "entry"
+
+
+def _files(ctx) -> list:
+    out = []
+    for d in (Path(ctx.root) / "experience" / "entries", Path(ctx.skill_dir) / "experience" / "entries"):
+        if d.is_dir():
+            out.extend(sorted(d.glob("*.md")))
+    return out
+
+
+def _parse(path: Path) -> dict:
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        raise ValueError("经验文件缺 frontmatter：" + path.name)
+    parts = text.split("---", 2)
+    if len(parts) < 3:
+        raise ValueError("经验文件 frontmatter 不完整：" + path.name)
+    fm = yamllite.loads(parts[1]) or {}
+    if not isinstance(fm, dict):
+        raise ValueError("经验文件 frontmatter 不是映射：" + path.name)
+    fm["body"] = parts[2].strip()
+    fm.setdefault("stats", {})
+    return fm
+
+
+def _render(e: dict) -> str:
+    lines = ["---"]
+    for k in FIELDS:
+        if k in e and e[k] is not None:
+            lines.append("%s: %s" % (k, json.dumps(e[k], ensure_ascii=False)))
+    lines.append("---")
+    statement = str(e.get("statement") or "").strip()
+    note = str(e.get("note") or "").strip()
+    body = (e.get("body") or "").strip()
+    if not body:
+        body = statement + (("\n\n" + note) if note else "")
+    return "\n".join(lines) + "\n\n# " + statement.replace("\n", " ")[:80] + "\n\n" + body + "\n"
+
+
+def _write(ctx, e: dict) -> Path:
+    eid = e["experience_id"]
+    d = _entries_dir(ctx, eid)
+    d.mkdir(parents=True, exist_ok=True)
+    old = _find_path(ctx, eid)
+    path = old or (d / ("%s-%s.md" % (eid, _slug(e.get("statement")))))
+    path.write_text(_render(e), encoding="utf-8")
+    return path
+
+
+def _find_path(ctx, eid):
+    if not eid:
+        return None
+    for p in _files(ctx):
+        if p.stem == eid or p.stem.startswith(str(eid) + "-"):
+            return p
+    return None
+
+
+def _find(ctx, eid):
+    p = _find_path(ctx, eid)
+    if not p:
+        return None, None
+    return p, _parse(p)
+
+
+def next_id(ctx, prefix="x") -> str:
+    n = 0
+    for p in _files(ctx):
+        m = re.match(r"^%s(\d+)" % re.escape(prefix), p.stem)
+        if m:
+            n = max(n, int(m.group(1)))
+    return "%s%03d" % (prefix, n + 1)
 
 
 def exists(ctx, exp_id) -> bool:
-    reg = _reg_for(ctx, exp_id)
-    try:
-        return bool(reg.one("SELECT 1 FROM experiences WHERE experience_id=?", exp_id))
-    finally:
-        if reg is not ctx.reg:
-            reg.close()
+    return _find_path(ctx, exp_id) is not None
 
 
 def default_scope(ctx) -> dict:
@@ -102,38 +181,52 @@ def entry_errors(entry) -> list:
 
 def insert_entry(ctx, entry, status, origin, reviewed_by=None, reg=None, prefix="x") -> str:
     """入库。status: pending 或 valid（Reviewer 写的条目直接 valid）。"""
-    reg = reg or ctx.reg
-    eid = entry.get("experience_id") or reg.next_id(prefix)
-    entry["experience_id"] = eid
-    dep = entry.get("depends_on") or []
-    if not isinstance(dep, list):
-        dep = []
-    reg.run("INSERT INTO experiences(experience_id, kind, statement, trigger, scope, evidence, status, supersedes,"
-            " depends_on, stats, origin, created_at, reviewed_by, note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            eid, entry.get("kind"), entry.get("statement"), jdump(entry.get("trigger")), jdump(entry.get("scope")),
-            jdump(entry.get("evidence")), status, entry.get("supersedes"), jdump(dep), jdump({}),
-            jdump(origin), util.now(), reviewed_by, entry.get("note"))
+    eid = entry.get("experience_id") or next_id(ctx, prefix)
+    entry = dict(entry)
+    entry.update({"experience_id": eid, "status": status, "origin": origin, "reviewed_by": reviewed_by,
+                  "created_at": util.now(), "stats": entry.get("stats") or {}})
+    if not isinstance(entry.get("depends_on"), list):
+        entry["depends_on"] = []
+    _write(ctx, entry)
     return eid
+
+
+def load_entries(ctx, status=None) -> list:
+    out = []
+    for p in _files(ctx):
+        try:
+            e = _parse(p)
+        except (ValueError, yamllite.YamlError):
+            continue
+        if status and e.get("status") != status:
+            continue
+        e["source"] = "library" if str(e.get("experience_id", "")).startswith("L") else "project"
+        e["path"] = str(p)
+        out.append(e)
+    return out
+
+
+def get(ctx, exp_id):
+    _, e = _find(ctx, exp_id)
+    return e
 
 
 def record_retrieved(ctx, ids):
     for eid in ids:
-        reg = _reg_for(ctx, eid)
-        try:
-            row = reg.one("SELECT stats FROM experiences WHERE experience_id=?", eid)
-            if row:
-                st = jload(row["stats"]) or {}
-                st["retrieved"] = st.get("retrieved", 0) + 1
-                reg.run("UPDATE experiences SET stats=? WHERE experience_id=?", jdump(st), eid)
-        finally:
-            if reg is not ctx.reg:
-                reg.close()
+        p, e = _find(ctx, eid)
+        if not e:
+            continue
+        st = e.get("stats") or {}
+        st["retrieved"] = st.get("retrieved", 0) + 1
+        e["stats"] = st
+        p.write_text(_render(e), encoding="utf-8")
 
 
-def _rank_of(row, domains) -> tuple:
-    st = jload(row["stats"]) or {}
+def _rank_of(e, domains) -> tuple:
+    st = e.get("stats") or {}
     cited, pos = st.get("cited", 0), st.get("positive", 0)
-    return (int(trigger_matches(jload(row["trigger"]), domains) and (jload(row["trigger"]) or {}).get("domains") != ["*"]),
+    tr = e.get("trigger") or {}
+    return (int(trigger_matches(tr, domains) and tr.get("domains") != ["*"]),
             (pos / cited) if cited else 0.5, cited, st.get("retrieved", 0))
 
 
@@ -141,21 +234,13 @@ def retrieve(ctx, domains, top_k=8, scope=None) -> list:
     """按触发条件和作用域检索，返回带来源的条目，最多 top_k 条。"""
     c = ctx.contract
     scope = scope if scope is not None else default_scope(ctx)
-    rows, lib = [], ctx.library()
-    try:
-        for r in ctx.reg.all("SELECT * FROM experiences WHERE status='valid'"):
-            rows.append((r, "project", ctx.reg))
-        for r in lib.all("SELECT * FROM experiences WHERE status='valid'"):
-            rows.append((r, "library", lib))
-    finally:
-        lib.close()
     hits = []
-    for r, source, owner in rows:
-        if not trigger_matches(jload(r["trigger"]), domains):
+    for e in load_entries(ctx, status="valid"):
+        if not trigger_matches(e.get("trigger"), domains):
             continue
-        if not scope_matches(jload(r["scope"]), scope, bool(c.get("retrieval", {}).get("require_scope_match", True))):
+        if not scope_matches(e.get("scope"), scope, bool(c.get("retrieval", {}).get("require_scope_match", True))):
             continue
-        hits.append((_rank_of(r, domains), r["experience_id"], source, r["statement"], jload(r["scope"])))
+        hits.append((_rank_of(e, domains), e["experience_id"], e.get("source"), e.get("statement"), e.get("scope")))
     hits.sort(key=lambda h: h[0], reverse=True)
     return [{"experience_id": h[1], "source": h[2], "statement": h[3], "scope": h[4]} for h in hits[:top_k]]
 
@@ -163,41 +248,63 @@ def retrieve(ctx, domains, top_k=8, scope=None) -> list:
 def record_cites(ctx, trial_id, ids, outcome):
     """试次归档时给被引用的条目记一次结果。outcome: positive 或 negative。
 
-    条目在哪个库就更新哪个库的 stats；引用记录（experiences_cites）只在本项目的注册表里。
+    统计写回条目文件的 frontmatter；引用明细追加到项目的 experience/cites.jsonl。
     """
     for eid in ids:
-        owner = _reg_for(ctx, eid)
-        try:
-            row = owner.one("SELECT stats FROM experiences WHERE experience_id=?", eid)
-            if not row:
-                continue
-            st = jload(row["stats"]) or {}
-            key = "positive" if outcome == "positive" else "negative"
-            st["cited"] = st.get("cited", 0) + 1
-            st[key] = st.get(key, 0) + 1
-            owner.run("UPDATE experiences SET stats=? WHERE experience_id=?", jdump(st), eid)
-        finally:
-            if owner is not ctx.reg:
-                owner.close()
-        ctx.reg.run("INSERT INTO experiences_cites(trial_id, experience_id, outcome, at) VALUES(?,?,?,?)",
-                    trial_id, eid, outcome, util.now())
+        p, e = _find(ctx, eid)
+        if not e:
+            continue
+        st = e.get("stats") or {}
+        st["cited"] = st.get("cited", 0) + 1
+        st["positive" if outcome == "positive" else "negative"] = \
+            st.get("positive" if outcome == "positive" else "negative", 0) + 1
+        e["stats"] = st
+        p.write_text(_render(e), encoding="utf-8")
+        d = Path(ctx.root) / "experience"
+        d.mkdir(parents=True, exist_ok=True)
+        with (d / "cites.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"trial_id": trial_id, "experience_id": eid, "outcome": outcome, "at": util.now()},
+                               ensure_ascii=False) + "\n")
 
 
 def invalidate(ctx, exp_id, reason):
     """作废一条，并让依赖它的条目进入待复核。"""
-    reg = _reg_for(ctx, exp_id)
+    p, e = _find(ctx, exp_id)
+    if not e:
+        raise LookupError("没有这条经验：" + str(exp_id))
+    if "invalidated" not in state.EXPERIENCE_TRANSITIONS.get(e.get("status"), ()):
+        from engine.registry import IllegalTransition
+        raise IllegalTransition(["经验 %s 现在是 %s，不能再作废" % (exp_id, e.get("status"))])
+    e["status"] = "invalidated"
+    e["note"] = reason
+    p.write_text(_render(e), encoding="utf-8")
+    for dep in load_entries(ctx, status="valid"):
+        if exp_id in (dep.get("depends_on") or []):
+            dp = Path(dep["path"])
+            dep["status"] = "needs_review"
+            dep["note"] = "前提 %s 已作废，待复核" % exp_id
+            dp.write_text(_render(dep), encoding="utf-8")
+    ctx.reg.log("human", "experience_invalidated", exp_id, {"reason": reason})
+
+
+def migrate_legacy(ctx) -> dict:
+    """旧项目 state.db 里的 experiences 表迁成 Markdown。旧表只读不删，已存在的条目跳过。"""
+    out = {"entries": 0, "skipped": 0, "source": "state.db experiences"}
     try:
-        row = reg.one("SELECT * FROM experiences WHERE experience_id=?", exp_id)
-        if not row:
-            raise LookupError("没有这条经验：" + str(exp_id))
-        reg.run("UPDATE experiences SET note=? WHERE experience_id=?", reason, exp_id)
-        reg.transition("experiences", "experience_id", exp_id, "invalidated", state.EXPERIENCE_TRANSITIONS,
-                        actor="human", detail={"reason": reason})
-        for dep in reg.all("SELECT experience_id, depends_on FROM experiences WHERE status='valid'"):
-            if exp_id in (jload(dep["depends_on"]) or []):
-                reg.transition("experiences", "experience_id", dep["experience_id"], "needs_review",
-                               state.EXPERIENCE_TRANSITIONS, actor="engine", detail={"because": exp_id})
-        ctx.reg.log("human", "experience_invalidated", exp_id, {"reason": reason})
-    finally:
-        if reg is not ctx.reg:
-            reg.close()
+        rows = ctx.reg.all("SELECT * FROM experiences")
+    except Exception:
+        return out
+    for r in rows:
+        e = dict(r)
+        if exists(ctx, e["experience_id"]):
+            out["skipped"] += 1
+            continue
+        for k in ("trigger", "scope"):
+            e[k] = yamllite.loads(e[k]) if isinstance(e.get(k), str) and e[k] else {}
+        for k in ("evidence", "depends_on"):
+            e[k] = yamllite.loads(e[k]) if isinstance(e.get(k), str) and e[k] else []
+        e["stats"] = yamllite.loads(e["stats"]) if isinstance(e.get("stats"), str) and e["stats"] else {}
+        e["origin"] = yamllite.loads(e["origin"]) if isinstance(e.get("origin"), str) and e["origin"] else {}
+        _write(ctx, e)
+        out["entries"] += 1
+    return out
