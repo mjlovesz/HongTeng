@@ -1,28 +1,124 @@
 {
   "task_id": "k012",
-  "kind": "implement",
-  "ref": "t003",
-  "role": "Implementer",
-  "objective": "本地开发与上机前准备",
+  "kind": "analyze",
+  "ref": "r2",
+  "role": "Strategist",
+  "objective": "第 2 轮：自顶向下分析时间花在哪、资源用得怎样，定整体优化方向",
   "todo": [
-    "在本地分支开发，只改白名单里的文件",
-    "改了代码要编译通过",
-    "记提交号，未提交的改动存补丁",
-    "记权重和插件的 sha256，上机后核对用"
+    "从顶往下拆：端到端 → 阶段（prefill、decode、调度、通信、host）→ 算子。每一层给占比和证据",
+    "资源利用率：AI Core、Vector、HBM 带宽各用了多少；通算有没有重叠；设备空泡（Free）占多少",
+    "有 prof 就看 prof：用 msagent-profiler-breakdown 等工具拆 DB，看算子达成率、空泡、通算重叠",
+    "对照目标：离 SLA 和 target 还差多少，差距落在哪一段",
+    "读全部经验（项目库和共享库）和已关闭试次的原因，不重走证伪过的路",
+    "给出整体优化方向和各方向的机会点，各 FO 提案时要引用",
+    "报告第一屏是结论表：各段耗时占比和主要瓶颈"
   ],
   "inputs": {
-    "card": "trials/t003/card.yaml"
+    "reports_dir": "reports"
   },
   "output": {
-    "path": "trials/t003/implement.yaml",
-    "format": "yaml"
+    "path": "reports/SE整体分析_r2.md",
+    "format": "md"
   },
   "rules": [
-    "实际改动文件不能超出实验卡的白名单",
-    "字段：branch、commit、changed_files、build_ok、artifacts（weights_sha256、plugin_sha256）、patch_path（可选）"
+    "每个数字标证据等级：【实测】【源码】【推算】【未定论】",
+    "结论要有证据。缺数据的写清缺什么、怎么采",
+    "写完要下发：用 dialog_post（kind: se_report）把报告路径发进每个在跑试次的对话房间"
   ],
   "context": {
-    "allowlist": []
+    "round": 2,
+    "primary": "ttft_ms",
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
+    "targets": {
+      "ttft_ms": 300
+    },
+    "sla": {
+      "tpot_ms": 11.5,
+      "ttft_ms": 450
+    },
+    "sla_missed": null,
+    "baseline_trial": "t001",
+    "work_point": 8,
+    "baseline_scores": [
+      {
+        "metric": "ttft_ms",
+        "median": 334.9,
+        "lo": 333.56,
+        "hi": 336.24
+      },
+      {
+        "metric": "qps_per_card",
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054
+      },
+      {
+        "metric": "throughput_tok_s",
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843
+      },
+      {
+        "metric": "tpot_ms",
+        "median": 11.41,
+        "lo": 11.364,
+        "hi": 11.456
+      }
+    ],
+    "trials": [
+      {
+        "trial_id": "t002",
+        "generator": "vllm",
+        "title": "图模式改为分段捕获",
+        "status": "archived",
+        "round": 1,
+        "parent_trial": null,
+        "why": [],
+        "outcome": "as_expected",
+        "met_target": true,
+        "summary": "图前准备从 33 ms 降到 11 ms，TTFT 从 334.9 降到 310 ms，落在预期区间 305 到 315",
+        "attribution": "consistent",
+        "adopt": true,
+        "verdict": "总结合理：省下的时间和 host prof 对得上。采纳，champion 切到 t002。",
+        "actual_median": 310.0,
+        "gain": 24.899999999999977,
+        "in_expected": true,
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "tracks": []
+      }
+    ],
+    "adopted": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获"
+      }
+    ],
+    "experiences": [
+      {
+        "experience_id": "x001",
+        "kind": "corrected",
+        "statement": "估图模式的收益前，先把图前准备按来源拆开",
+        "source": "project",
+        "scope": null
+      }
+    ],
+    "prof_dir": "trials/t001/prof",
+    "hostprof_dir": "trials/t001/hostprof",
+    "previous": "reports/SE整体分析_r1.md",
+    "reports_dir": "reports",
+    "active_rooms": []
   },
-  "issued_at": "2026-12-04T23:43:27+08:00"
+  "issued_at": "2026-12-08T10:32:22+08:00"
 }

@@ -1,0 +1,32 @@
+{
+  "outcome": "as_expected",
+  "met_target": true,
+  "continue": false,
+  "narrative": "预热 200 轮后 TTFT 326 ms，落在调整后的区间 322 到 330，比基线快 8.8 ms",
+  "analysis": "和调整后的预期一致。原估 305 到 315 偏乐观：预热加长后，前 20 轮的通信没有被图吸收，吃掉约 15 ms。",
+  "evidence": [
+    "trials/t004/prof/host_summary.md",
+    "trials/t004/run/run.yaml"
+  ],
+  "experiences": [
+    {
+      "kind": "corrected",
+      "statement": "预热加长后通信占比上升，估图模式收益时要把通信按轮次分开算",
+      "evidence": [
+        "trials/t004/prof"
+      ],
+      "trigger": {
+        "domains": [
+          "vllm"
+        ],
+        "topics": [
+          "图模式"
+        ],
+        "change_types": [
+          "params"
+        ]
+      }
+    }
+  ],
+  "authored_by": "vllm-fo"
+}

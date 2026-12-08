@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>阶段 4 · 完成</title><style>
-:root{--bg:#0f1419;--panel:#151d26;--line:#26313f;--line2:#1b2430;--txt:#d8dee9;--dim:#8b98a5;
---acc:#e9a23b;--good:#69e0b9;--bad:#ff8e91;--warn:#ffc36a;--info:#7cc7ff}
+:root{--bg:#130d10;--panel:#1c1317;--line:#3a2429;--line2:#241619;--txt:#ecdfe0;--dim:#a98f93;
+--acc:#e2495c;--good:#7fd6a6;--bad:#ff7d7d;--warn:#e8b04b;--info:#e2909f}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 .layout{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
@@ -25,7 +25,7 @@ h3{font-size:14px;margin:16px 0 6px;color:var(--dim)}
 p{margin:7px 0}
 ul,ol{margin:7px 0 10px;padding-left:22px}
 li{margin:3px 0}
-code{background:var(--panel);padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#c9d6e3}
+code{background:var(--panel);padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#e7d2d4}
 pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
 pre code{background:none;padding:0}
 blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
@@ -54,14 +54,27 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .callout.why{border-left-color:var(--info)}
 .callout.good{border-left-color:var(--good)}
 .callout.bad{border-left-color:var(--bad)}
+.callout.warn{border-left-color:var(--warn)}
+.md{font-size:13.5px;overflow-wrap:anywhere}
+.md h3,.md h4{margin:12px 0 4px}
+.md ul,.md ol{margin:4px 0 8px 20px}
+.md p{margin:6px 0}
+.md pre{overflow:auto}
+.md table{margin:8px 0}
 .callout .k{color:var(--dim);font-size:12px;letter-spacing:.04em;margin-bottom:2px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0 20px}
+details.pool{margin:6px 0 18px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px 14px}
+details.pool>summary{cursor:pointer;color:var(--dim);font-size:13px;padding:4px 0}
+details.pool h3{margin:8px 0 4px}
+p.lead{color:var(--txt);font-size:14px;margin:4px 0 14px}
+.flowmap{overflow-x:auto;margin:10px 0 18px;border:1px solid var(--line);border-radius:10px}
+.flowmap svg{display:block;width:100%;height:auto;min-width:820px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 14px}
 .kpi .k{color:var(--dim);font-size:12px}
 .kpi .v{font-size:25px;font-weight:650;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums}
 .kpi .s{color:var(--dim);font-size:12px;margin-top:3px}
 .hero{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:14px 0 20px}
-.hero-main{background:linear-gradient(145deg,#18232e,#141b23);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
+.hero-main{background:linear-gradient(145deg,#2a161b,#1b1114);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
 .hero-main .k{color:var(--dim);font-size:12px}
 .hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0}
 .hero-main .v small{font-size:15px;color:var(--dim);font-weight:400}
@@ -79,7 +92,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .phase.done{border-color:var(--good)}
 .phase.doing{border-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
 .phase.pause{border-color:var(--bad)}
-.phase.here{background:#1a232d}
+.phase.here{background:#221417}
 .bar{height:8px;background:var(--line2);border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:7px 0}
 .bar>i{display:block;height:100%;background:var(--acc);border-radius:6px}
 .bar>i.good{background:var(--good)}
@@ -109,6 +122,12 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tag-row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0}
 .event td{font-size:12.5px}
 .event .t{color:var(--dim);white-space:nowrap}
+.chain td{font-size:12.8px}
+.chain .who{white-space:nowrap}
+.chain .chan{white-space:nowrap}
+.chain .purpose{font-weight:600}
+.chain .note{color:var(--dim);font-size:11.5px;margin-top:2px}
+.chain tr.group-top td{border-top:2px solid var(--line)}
 .exp-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:11px 14px;margin:0 0 9px}
 .exp-card .id{color:var(--info);font-family:ui-monospace,Consolas,monospace;font-size:13px}
 .exp-card .st{font-size:13px;margin-top:4px}
@@ -129,4 +148,4 @@ body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:16
 body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
 .two,.now,.hero{grid-template-columns:1fr}.phases{grid-template-columns:repeat(2,1fr)}
 .grid3{grid-template-columns:1fr}main{padding:18px}}
-</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><a class="" href="index.html">总览</a><h2>阶段</h2><a class="" href="stages/0.html"><span class="dot done"></span>0 立项</a><a class="" href="stages/1.html"><span class="dot done"></span>1 内环</a><a class="" href="stages/2.html"><span class="dot done"></span>2 收口</a><a class="" href="stages/3.html"><span class="dot done"></span>3 外环</a><a class="here" href="stages/4.html"><span class="dot done"></span>4 完成</a><h2>说明</h2><a class="" href="about.html">系统怎么运转</a><a href="trials/index.html">全部试次</a><div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：C:\workspace\20261230\littlesix\examples\rsi-demo\project</div></nav><main><h1>阶段 4 · 完成</h1><div class="meta"><span class="badge b-acc">项目阶段 完成</span><span class="badge b-bad">内环停止：人叫停</span><span class="badge b-ok">champion 已过终验</span><span class="badge b-dim">契约 v1</span></div><div class="muted small">交付、度量、等下一个项目</div><div class="callout"><div class="k">这个阶段在干什么</div>项目结束：记录最终 champion、度量、交付内容，等下一个项目读这版 skill。</div><div class="two"><section class="panel"><h2 class="plain">为什么这样做</h2><p>一个项目的结束是下一个项目的输入；度量用来判断这套工作流本身有没有变好。</p></section><section class="panel"><h2 class="plain">什么算成功</h2><ul><li>phase 到 done，事件日志有 project_complete</li><li>champion 有明确状态：终验通过，或如实交付标明未经终验</li><li>提案有明确状态：已发布试用版、已撤销或待迁移评测</li><li>交接材料能让人不读聊天记录接手</li></ul></section></div><div class="callout why"><div class="k">什么时候停 / 交给谁</div>无。等人开下一个项目。</div><h2>项目结果</h2><div class="kpis"><div class="kpi"><div class="k">主指标</div><div class="v">—</div><div class="s">基线 334.9</div></div><div class="kpi"><div class="k">champion</div><div class="v">v1</div><div class="s">未经终验</div></div><div class="kpi"><div class="k">采纳试次</div><div class="v">1</div><div class="s">t002</div></div></div><h3>项目度量</h3><div class="tbl"><table class=""><thead><tr><th>度量</th><th>值</th></tr></thead><tbody><tr><td>trials</td><td>2</td></tr><tr><td>scored</td><td>2</td></tr><tr><td>adoption_rate</td><td>0.5</td></tr><tr><td>gain_per_npu_minute</td><td>0.000929</td></tr><tr><td>calibration_error</td><td>0.25</td></tr><tr><td>calibration_median_abs_dev</td><td>20.79</td></tr><tr><td>repeated_pitfall_rate</td><td>0.0</td></tr><tr><td>unattributed_rate</td><td>0.0</td></tr><tr><td>experience_hit_quality</td><td>0.0</td></tr><tr><td>cheat_intercepts</td><td>0</td></tr><tr><td>human_interventions</td><td>1</td></tr></tbody></table></div><div class="panel"><h2 class="plain">下一步</h2><p>这个项目已经走完 A → B → C → D。外环的提案要等下一个作用域匹配的项目做迁移评测；元环读这里的度量，判断工作流本身有没有变好。</p><p class="small muted">新项目从 <code>contract.yaml</code> 开始，读的是发布后的 skill 版本。</p></div><h2>本阶段的任务</h2><div class="tbl"><table class=""><thead><tr><th>任务</th><th>类型</th><th>角色</th><th>对象</th><th>状态</th><th>尝试</th><th>发出</th><th>完成</th></tr></thead><tbody><tr><td colspan="8" class="muted">还没有记录</td></tr></tbody></table></div><div class="foot"><a href="../index.html">回总览</a>　·　<a href="../about.html">系统怎么运转</a></div></main></div></body></html>
+</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><a class="" href="../index.html">总览</a><a class="" href="../chain.html">交互链</a><h2>阶段</h2><a class="" href="../stages/0.html"><span class="dot done"></span>0 立项</a><a class="" href="../stages/1.html"><span class="dot done"></span>1 内环</a><a class="" href="../stages/2.html"><span class="dot done"></span>2 收口</a><a class="" href="../stages/3.html"><span class="dot done"></span>3 外环</a><a class="here" href="../stages/4.html"><span class="dot done"></span>4 完成</a><h2>说明</h2><a class="" href="../about.html">系统怎么运转</a><a href="../trials/index.html">全部试次</a><div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：C:\workspace\20261230\littlesix\examples\rsi-demo\project</div></nav><main><h1>阶段 4 · 完成</h1><div class="meta"><span class="badge b-acc">项目阶段 完成</span><span class="badge b-bad">内环停止：人叫停</span><span class="badge b-ok">champion 已过终验</span><span class="badge b-dim">契约 v1</span></div><div class="muted small">交付、度量、等下一个项目</div><h2>结论</h2><div class="tbl"><table class=""><thead><tr><th>项</th><th>结果</th></tr></thead><tbody><tr><td>交付状态</td><td>终验通过</td></tr><tr><td>单卡 QPS</td><td>0.188000 → 0.188000（改善 0.00%）</td></tr><tr><td>TTFT 中位 ms</td><td>310.00 → 310.00（改善 0.00%）；SLA 450.00，达标</td></tr><tr><td>TPOT 中位 ms</td><td>11.20 → 11.20（改善 0.00%）；SLA 11.50，达标</td></tr><tr><td>精度</td><td>小集 35/50（基线 35，容差 1）；中集 1/50（基线 1，容差 —）；全量 1/60（基线 1，容差 —）</td></tr><tr><td>机时</td><td>已用 104 / 批准 720 分钟（剩余 616）</td></tr><tr><td>采纳</td><td>t002、t004</td></tr></tbody></table></div><h3>项目度量</h3><div class="tbl"><table class=""><thead><tr><th>度量</th><th>值</th></tr></thead><tbody><tr><td>trials</td><td>5</td></tr><tr><td>scored</td><td>3</td></tr><tr><td>adoption_rate</td><td>0.6667</td></tr><tr><td>gain_per_npu_minute</td><td>0.000715</td></tr><tr><td>calibration_error</td><td>0.1667</td></tr><tr><td>calibration_median_abs_dev</td><td>20.79</td></tr><tr><td>repeated_pitfall_rate</td><td>0.0</td></tr><tr><td>unattributed_rate</td><td>0.0</td></tr><tr><td>experience_hit_quality</td><td>0.0</td></tr><tr><td>cheat_intercepts</td><td>0</td></tr><tr><td>human_interventions</td><td>1</td></tr></tbody></table></div><div class="panel"><h2 class="plain">下一步</h2><p>先处理本轮暴露的主因：c32 的 TTFT 首波聚合吞吐与 TPOT 的通信/发射开销。这两条不解决，换别的参数候选也过不了验收；处理后再开新一轮并在终验前锁死机时与精度顺序。</p><p class="small muted">新项目从 <code>contract.yaml</code> 开始，读的是发布后的 skill 版本。</p></div><h2>这个阶段怎么运转</h2><div class="callout"><div class="k">在干什么</div>项目结束：记录最终 champion、度量、交付内容，等下一个项目读这版 skill。</div><div class="two"><section class="panel"><h2 class="plain">为什么这样做</h2><p>一个项目的结束是下一个项目的输入；度量用来判断这套工作流本身有没有变好。</p></section><section class="panel"><h2 class="plain">什么算成功</h2><ul><li>phase 到 done，事件日志有 project_complete</li><li>champion 有明确状态：终验通过，或如实交付标明未经终验</li><li>提案有明确状态：已发布试用版、已撤销或待迁移评测</li><li>交接材料能让人不读聊天记录接手</li></ul></section></div><div class="callout why"><div class="k">什么时候停 / 交给谁</div>无。等人开下一个项目。</div><h2>本阶段的任务</h2><div class="tbl"><table class=""><thead><tr><th>任务</th><th>类型</th><th>角色</th><th>对象</th><th>状态</th><th>尝试</th><th>发出</th><th>完成</th></tr></thead><tbody><tr><td colspan="8" class="muted">还没有记录</td></tr></tbody></table></div><div class="foot"><a href="../index.html">回总览</a>　·　<a href="../about.html">系统怎么运转</a></div></main></div></body></html>

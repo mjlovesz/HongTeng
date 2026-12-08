@@ -1,0 +1,32 @@
+{
+  "outcome": "no_effect",
+  "met_target": false,
+  "continue": false,
+  "narrative": "只融合 RMSNorm，TTFT 回到 341 ms，没有收益，比基线还差 6 ms",
+  "analysis": "和预期不一致的原因：只看了算子耗时下界，没算图捕获的代价。融合后图要重新捕获，前 20 轮都在重编译，省下的 3 ms 被图前准备多出的 4 ms 吃掉。",
+  "evidence": [
+    "trials/t003/prof/host_summary.md",
+    "trials/t003/run/run.yaml"
+  ],
+  "experiences": [
+    {
+      "kind": "pitfall",
+      "statement": "只融合 RMSNorm 时，算子省下的时间被图重新捕获吃掉，端到端没有收益",
+      "evidence": [
+        "trials/t003/prof"
+      ],
+      "trigger": {
+        "domains": [
+          "vllm"
+        ],
+        "topics": [
+          "图模式"
+        ],
+        "change_types": [
+          "params"
+        ]
+      }
+    }
+  ],
+  "authored_by": "vllm-fo"
+}

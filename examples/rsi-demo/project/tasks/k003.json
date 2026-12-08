@@ -1,64 +1,39 @@
 {
   "task_id": "k003",
-  "kind": "propose",
-  "ref": "vllm",
-  "role": "Proposer（vllm）",
-  "objective": "读基线、经验和已证伪集，产出候选",
+  "kind": "analyze",
+  "ref": "r1",
+  "role": "Strategist",
+  "objective": "第 1 轮：自顶向下分析时间花在哪、资源用得怎样，定整体优化方向",
   "todo": [
-    "每个候选写：generator、title、mechanism_key、params_key、assumption_keys、expected、confidence、cost_tier、changes、numerics_changed、budget_npu_minutes",
-    "主指标的预期要写区间、上界和推导依据",
-    "对照已证伪集，没有新证据不重提",
-    "只提契约边界内的改动"
+    "从顶往下拆：端到端 → 阶段（prefill、decode、调度、通信、host）→ 算子。每一层给占比和证据",
+    "资源利用率：AI Core、Vector、HBM 带宽各用了多少；通算有没有重叠；设备空泡（Free）占多少",
+    "有 prof 就看 prof：用 msagent-profiler-breakdown 等工具拆 DB，看算子达成率、空泡、通算重叠",
+    "对照目标：离 SLA 和 target 还差多少，差距落在哪一段",
+    "读全部经验（项目库和共享库）和已关闭试次的原因，不重走证伪过的路",
+    "给出整体优化方向和各方向的机会点，各 FO 提案时要引用",
+    "报告第一屏是结论表：各段耗时占比和主要瓶颈"
   ],
-  "inputs": {},
+  "inputs": {
+    "reports_dir": "reports"
+  },
   "output": {
-    "path": "tasks/out/propose-k003.yaml",
-    "format": "yaml"
+    "path": "reports/SE整体分析_r1.md",
+    "format": "md"
   },
   "rules": [
-    "候选文件是列表；提不出新的合格候选就交空列表，不硬凑",
-    "mechanism_key 与 params_key 合起来是去重键",
-    "budget_npu_minutes 不能超过剩余预算"
+    "每个数字标证据等级：【实测】【源码】【推算】【未定论】",
+    "结论要有证据。缺数据的写清缺什么、怎么采",
+    "写完要下发：用 dialog_post（kind: se_report）把报告路径发进每个在跑试次的对话房间"
   ],
   "context": {
-    "generator": "vllm",
+    "round": 1,
     "primary": "ttft_ms",
-    "metrics": {
-      "ttft_ms": {
-        "direction": "lower"
-      },
-      "tpot_ms": {
-        "direction": "lower"
-      },
-      "qps_per_card": {
-        "direction": "higher"
-      },
-      "throughput_tok_s": {
-        "direction": "higher"
-      }
-    },
-    "baseline": {
-      "ttft_ms": {
-        "median": 334.9,
-        "lo": 333.56,
-        "hi": 336.24
-      },
-      "qps_per_card": {
-        "median": 0.18799999960421054,
-        "lo": 0.18799999960421054,
-        "hi": 0.18799999960421054
-      },
-      "throughput_tok_s": {
-        "median": 150.39999968336843,
-        "lo": 150.39999968336843,
-        "hi": 150.39999968336843
-      },
-      "tpot_ms": {
-        "median": 11.41,
-        "lo": 11.364,
-        "hi": 11.456
-      }
-    },
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
     "targets": {
       "ttft_ms": 300
     },
@@ -66,43 +41,43 @@
       "tpot_ms": 11.5,
       "ttft_ms": 450
     },
-    "boundary": {
-      "params": true,
-      "code": true,
-      "operators": true,
-      "quant": true,
-      "speculative": true
-    },
-    "workload": {
-      "input_len": 11500,
-      "output_len": 200,
-      "hit_rate_window": [
-        0.37,
-        0.43
-      ],
-      "concurrency_points": [
-        1,
-        4,
-        8,
-        16,
-        32
-      ],
-      "cards": 4,
-      "warmup_requests": 64,
-      "repeats_formal": 5
-    },
-    "remaining_minutes": 700.0,
-    "recent_trials": [],
-    "already_taken": [
+    "sla_missed": null,
+    "baseline_trial": "t001",
+    "work_point": 8,
+    "baseline_scores": [
       {
-        "mechanism_key": "baseline",
-        "params_key": "baseline",
-        "status": "in_trial"
+        "metric": "ttft_ms",
+        "median": 334.9,
+        "lo": 333.56,
+        "hi": 336.24
+      },
+      {
+        "metric": "qps_per_card",
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054
+      },
+      {
+        "metric": "throughput_tok_s",
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843
+      },
+      {
+        "metric": "tpot_ms",
+        "median": 11.41,
+        "lo": 11.364,
+        "hi": 11.456
       }
     ],
-    "falsified": [],
+    "trials": [],
+    "adopted": [],
     "experiences": [],
-    "adopted": []
+    "prof_dir": "trials/t001/prof",
+    "hostprof_dir": "trials/t001/hostprof",
+    "previous": null,
+    "reports_dir": "reports",
+    "active_rooms": []
   },
-  "issued_at": "2026-12-04T23:43:25+08:00"
+  "issued_at": "2026-12-08T10:32:21+08:00"
 }

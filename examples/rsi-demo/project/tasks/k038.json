@@ -1,0 +1,230 @@
+{
+  "task_id": "k038",
+  "kind": "analyze",
+  "ref": "r4",
+  "role": "Strategist",
+  "objective": "第 4 轮：自顶向下分析时间花在哪、资源用得怎样，定整体优化方向",
+  "todo": [
+    "从顶往下拆：端到端 → 阶段（prefill、decode、调度、通信、host）→ 算子。每一层给占比和证据",
+    "资源利用率：AI Core、Vector、HBM 带宽各用了多少；通算有没有重叠；设备空泡（Free）占多少",
+    "有 prof 就看 prof：用 msagent-profiler-breakdown 等工具拆 DB，看算子达成率、空泡、通算重叠",
+    "对照目标：离 SLA 和 target 还差多少，差距落在哪一段",
+    "读全部经验（项目库和共享库）和已关闭试次的原因，不重走证伪过的路",
+    "给出整体优化方向和各方向的机会点，各 FO 提案时要引用",
+    "报告第一屏是结论表：各段耗时占比和主要瓶颈"
+  ],
+  "inputs": {
+    "reports_dir": "reports"
+  },
+  "output": {
+    "path": "reports/SE整体分析_r4.md",
+    "format": "md"
+  },
+  "rules": [
+    "每个数字标证据等级：【实测】【源码】【推算】【未定论】",
+    "结论要有证据。缺数据的写清缺什么、怎么采",
+    "写完要下发：用 dialog_post（kind: se_report）把报告路径发进每个在跑试次的对话房间"
+  ],
+  "context": {
+    "round": 4,
+    "primary": "ttft_ms",
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
+    "targets": {
+      "ttft_ms": 300
+    },
+    "sla": {
+      "tpot_ms": 11.5,
+      "ttft_ms": 450
+    },
+    "sla_missed": null,
+    "baseline_trial": "t001",
+    "work_point": 8,
+    "baseline_scores": [
+      {
+        "metric": "ttft_ms",
+        "median": 334.9,
+        "lo": 333.56,
+        "hi": 336.24
+      },
+      {
+        "metric": "qps_per_card",
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054
+      },
+      {
+        "metric": "throughput_tok_s",
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843
+      },
+      {
+        "metric": "tpot_ms",
+        "median": 11.41,
+        "lo": 11.364,
+        "hi": 11.456
+      }
+    ],
+    "trials": [
+      {
+        "trial_id": "t002",
+        "generator": "vllm",
+        "title": "图模式改为分段捕获",
+        "status": "archived",
+        "round": 1,
+        "parent_trial": null,
+        "why": [],
+        "outcome": "as_expected",
+        "met_target": true,
+        "summary": "图前准备从 33 ms 降到 11 ms，TTFT 从 334.9 降到 310 ms，落在预期区间 305 到 315",
+        "attribution": "consistent",
+        "adopt": true,
+        "verdict": "总结合理：省下的时间和 host prof 对得上。采纳，champion 切到 t002。",
+        "actual_median": 310.0,
+        "gain": 24.899999999999977,
+        "in_expected": true,
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "tracks": []
+      },
+      {
+        "trial_id": "t003",
+        "generator": "vllm",
+        "title": "只融合 RMSNorm 算子",
+        "status": "archived",
+        "round": 2,
+        "parent_trial": null,
+        "why": [],
+        "outcome": "no_effect",
+        "met_target": false,
+        "summary": "只融合 RMSNorm，TTFT 回到 341 ms，没有收益，比基线还差 6 ms",
+        "attribution": "theory",
+        "adopt": false,
+        "verdict": "总结合理。假设 decode_bound 被数据否定：瓶颈不在算子，在图捕获。不采纳，记入已证伪集。",
+        "actual_median": 341.0,
+        "gain": -6.100000000000023,
+        "in_expected": false,
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "tracks": []
+      },
+      {
+        "trial_id": "t004",
+        "generator": "vllm",
+        "title": "分段捕获，预热加到 200 轮",
+        "status": "archived",
+        "round": 3,
+        "parent_trial": null,
+        "why": [],
+        "outcome": "as_expected",
+        "met_target": true,
+        "summary": "预热 200 轮后 TTFT 326 ms，落在调整后的区间 322 到 330，比基线快 8.8 ms",
+        "attribution": "consistent",
+        "adopt": true,
+        "verdict": "总结合理：Reviewer 的微调意见被数据证实。采纳，champion 切到 t004。",
+        "actual_median": 326.0,
+        "gain": 8.899999999999977,
+        "in_expected": true,
+        "expected": {
+          "range": [
+            322,
+            330
+          ],
+          "upper": 318,
+          "basis": "通信占 decode 的 12%，预期拿到一半"
+        },
+        "tracks": [
+          {
+            "seq": 1,
+            "decision": "continue",
+            "comments": "在轨，快做完了，有希望。批的 30 分钟不够，续 10 分钟。",
+            "at": "2026-12-08T10:32:25+08:00"
+          }
+        ]
+      },
+      {
+        "trial_id": "t005",
+        "generator": "vllm",
+        "title": "整图捕获，预热加到 400 轮",
+        "status": "rejected",
+        "round": 3,
+        "parent_trial": null,
+        "why": [
+          "Reviewer 判定不能继续：做的和实验卡不是一回事：卡上写的是整图捕获加长预热，实际在改通信后端。停掉，释放卡。"
+        ],
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "tracks": [
+          {
+            "seq": 1,
+            "decision": "stop",
+            "comments": "做的和实验卡不是一回事：卡上写的是整图捕获加长预热，实际在改通信后端。停掉，释放卡。",
+            "at": "2026-12-08T10:32:27+08:00"
+          }
+        ]
+      }
+    ],
+    "adopted": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获"
+      },
+      {
+        "trial_id": "t004",
+        "title": "分段捕获，预热加到 200 轮"
+      }
+    ],
+    "experiences": [
+      {
+        "experience_id": "x001",
+        "kind": "corrected",
+        "statement": "估图模式的收益前，先把图前准备按来源拆开",
+        "source": "project",
+        "scope": null
+      },
+      {
+        "experience_id": "x002",
+        "kind": "pitfall",
+        "statement": "只融合 RMSNorm 时，算子省下的时间被图重新捕获吃掉，端到端没有收益",
+        "source": "project",
+        "scope": null
+      },
+      {
+        "experience_id": "x003",
+        "kind": "corrected",
+        "statement": "预热加长后通信占比上升，估图模式收益时要把通信按轮次分开算",
+        "source": "project",
+        "scope": null
+      }
+    ],
+    "prof_dir": "trials/t001/prof",
+    "hostprof_dir": "trials/t001/hostprof",
+    "previous": "reports/SE整体分析_r3.md",
+    "reports_dir": "reports",
+    "active_rooms": []
+  },
+  "issued_at": "2026-12-08T10:32:27+08:00"
+}

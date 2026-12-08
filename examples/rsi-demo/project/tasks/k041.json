@@ -1,0 +1,40 @@
+{
+  "task_id": "k041",
+  "kind": "review_card",
+  "ref": "t006",
+  "role": "Reviewer",
+  "objective": "审实验方案的整体逻辑",
+  "todo": [
+    "读实验卡和候选。看方案讲不讲得通：为什么能变快、预期怎么推出来的、怎么判定成没成、改动范围是不是只做这一件事",
+    "逻辑有不清晰的，经对话房间问 FO（主会话会派 FO 对话分身进房间），问清了再下结论",
+    "三种结论：approve 通过；adjust 微调，把建议用 suggestion 发进房间并写进 comments，FO 会按意见改卡；reject 拒绝，这条实验线停掉",
+    "把结论写到输出路径"
+  ],
+  "inputs": {
+    "card": "trials/t006/card.yaml",
+    "dialog_room": "t006"
+  },
+  "output": {
+    "path": "trials/t006/review.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "预期必须在上机前定死，验收标准必须能用数据判定",
+    "只审方案逻辑，不逐项对参数。通过也要写依据",
+    "微调的建议要具体到改哪一项、改成什么；拒绝要写清为什么这条路走不通",
+    "实验卡冻结后不能改；要改就走 adjust，由 FO 改"
+  ],
+  "context": {
+    "card_sha256": "a286c7c9452e85b318e7232cecd21ba0d0034cd96521115a5df96fb04f6656aa",
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
+    "se_analysis": "reports/SE整体分析_r4.md",
+    "dialog_room": "t006",
+    "parent_trial": null
+  },
+  "issued_at": "2026-12-08T10:32:27+08:00"
+}

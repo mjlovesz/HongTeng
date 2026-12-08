@@ -1,0 +1,97 @@
+{
+  "task_id": "k024",
+  "kind": "plan_card",
+  "ref": "t004",
+  "role": "FO（vllm）",
+  "objective": "按 Reviewer 的微调意见改实验卡",
+  "todo": [
+    "读 Reviewer 的意见和原来的卡",
+    "只改意见指出的地方：预期区间、验收标准、改动范围、试次计划",
+    "compare_to 指向当前对照",
+    "把改好的卡写到原来的路径"
+  ],
+  "inputs": {
+    "review_comments": "预期区间 305 到 315 没有依据：基线 prof 里通信占 12%，加长预热会放大它。收窄到 322 到 330。",
+    "card": "trials/t004/card.yaml"
+  },
+  "output": {
+    "path": "trials/t004/card.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "预期要在看到数据之前定死，必须是区间，不能是点估计",
+    "验收标准必须能用数据判定，且含主指标一条",
+    "改动白名单不能超出契约的优化边界，改动类型要和候选一致"
+  ],
+  "context": {
+    "required": [
+      "theory（what、why_faster、question、hypothesis 四项）",
+      "expected（主指标要有 range、upper、basis）",
+      "mechanism_holds_if、mechanism_fails_if",
+      "trial_plan（列表）",
+      "changes（types 与候选一致，files 是白名单）",
+      "numerics_changed",
+      "resources（cards、npu_minutes、hostprof）",
+      "acceptance",
+      "compare_to",
+      "cited_experiences"
+    ],
+    "acceptance_ops": {
+      "lt/le/gt/ge": "value",
+      "between": "range: [下限, 上限]",
+      "within_pct": "value（相对基线的百分比）"
+    },
+    "metrics": [
+      "ttft_ms",
+      "tpot_ms",
+      "qps_per_card",
+      "throughput_tok_s"
+    ],
+    "compare_to": "t002",
+    "candidate": {
+      "generator": "vllm",
+      "title": "分段捕获，预热加到 200 轮",
+      "mechanism_key": "graph_mode.piecewise_warmup",
+      "params_key": "graph_mode=prefill+decode;warmup=200",
+      "assumption_keys": [
+        "warmup_short"
+      ],
+      "expected": {
+        "ttft_ms": {
+          "baseline": 334.9,
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "tpot_ms": {
+          "range": [
+            10.8,
+            12.0
+          ],
+          "basis": "基线波动范围"
+        }
+      },
+      "confidence": 0.7,
+      "cost_tier": "low",
+      "changes": {
+        "types": [
+          "params"
+        ],
+        "files": [],
+        "keys": [
+          "graph_mode"
+        ]
+      },
+      "numerics_changed": false,
+      "risk": [
+        "捕获失败"
+      ],
+      "budget_npu_minutes": 30,
+      "evidence": []
+    }
+  },
+  "issued_at": "2026-12-08T10:32:25+08:00"
+}

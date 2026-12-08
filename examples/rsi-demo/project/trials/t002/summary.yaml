@@ -1,0 +1,32 @@
+{
+  "outcome": "as_expected",
+  "met_target": true,
+  "continue": false,
+  "narrative": "图前准备从 33 ms 降到 11 ms，TTFT 从 334.9 降到 310 ms，落在预期区间 305 到 315",
+  "analysis": "host prof 里图前准备的算子下发被图捕获吸收，和预期一致：省下 22 ms，是预估的八成。",
+  "evidence": [
+    "trials/t002/prof/host_summary.md",
+    "trials/t002/run/run.yaml"
+  ],
+  "experiences": [
+    {
+      "kind": "corrected",
+      "statement": "估图模式的收益前，先把图前准备按来源拆开",
+      "evidence": [
+        "trials/t002/prof/host_summary.md"
+      ],
+      "trigger": {
+        "domains": [
+          "vllm"
+        ],
+        "topics": [
+          "图模式"
+        ],
+        "change_types": [
+          "params"
+        ]
+      }
+    }
+  ],
+  "authored_by": "vllm-fo"
+}

@@ -1,62 +1,82 @@
 {
   "task_id": "k013",
-  "kind": "execute",
-  "ref": "t003",
-  "role": "Runner",
-  "objective": "在租来的卡槽上执行试次并写事实记录",
+  "kind": "propose",
+  "ref": "vllm",
+  "role": "FO（vllm）",
+  "objective": "第 2 轮提案：一个方向，最多 2 个实验，每个带实验卡",
   "todo": [
-    "1. 只读核对卡位、容器、占用进程。卡被别人占着就停下报告；契约 authorized 没写的清场动作不要做",
-    "2. 核对实际加载的提交和 .so 路径与实现记录一致",
-    "3. 建日志目录，按卡启动服务，预热 64 个请求",
-    "4. 跑约定用例（正确性）。不跑完不进正式测量",
-    "5. 工作点（8）和并发 1 各测 5 轮正式轮（kind 分别写 work_point、c1）；其余并发点短轮 2 轮（kind 写 sweep）",
-    "采 prof（需要时）：单独一轮，条件 kind 写 prof，轮次标 profiling: true",
-    "清场：停服务、释放卡",
-    "写运行记录 trials/t003/run/run.yaml"
+    "定本轮这一个方向，写成一句话。读基线、SE 整体分析（有的话）、经验和已证伪集",
+    "每个提案写 {candidate: {...}, card: {...}, direction: 本轮方向}：候选的机制、参数、预期区间和推导；卡的理论分析四项、机制成立和不成立各应看到什么、试次计划、资源、验收标准",
+    "对照当前 champion，不叠加没进 champion 的采纳项",
+    "只提契约边界内的改动；提不出就交空列表，不硬凑"
   ],
-  "inputs": {
-    "card": "trials/t003/card.yaml",
-    "implement": "trials/t003/implement.yaml"
-  },
+  "inputs": {},
   "output": {
-    "path": "trials/t003/run/run.yaml",
+    "path": "tasks/out/propose-k013.yaml",
     "format": "yaml"
   },
   "rules": [
-    "每轮原始输出写成一个 JSON：字段 requests、errors、input_len、hits、queries、duration_s、ttft_ms（逐请求的列表）、tpot_ms（每个成功请求一项）、output_tokens",
-    "每轮在运行记录里登记相对路径和 sha256。评分器只读原始文件、自己算指标；记录里抄写的数不参与评分",
-    "不丢慢请求、不丢失败请求、不挑轮次。ttft 的样本数必须等于发出请求数",
-    "首轮冷启动保留：excluded: true，reason: cold_start。除首轮外不许剔除轮次",
-    "采 prof 时的数只放进 kind: prof 的条件，不进正式成绩",
-    "机时上限 30.0 分钟，超时按实际占用记账并判无效",
-    "口径：输入 11500，命中率窗口 [0.37, 0.43]，预热 64 个请求",
-    "遇到异常就停下，在运行记录里如实写。工具故障标无效，不凑数",
-    "运行记录字段：start、end（带时区）、slot_id、container、weights_sha256、plugin_sha256、steps（name、ok）、conditions（condition、kind、rounds：每轮 file、sha256、excluded、reason、profiling）、accuracy",
-    "steps 的顺序固定：check_env → warmup → correctness → small_set（改数值时）→ formal → sweep → prof（可选）→ cleanup",
-    "权重或插件的校验值必须和上机前登记的一致；不一致就停下报告，不要换"
+    "候选文件是列表，每项是 {candidate, card, direction}；提不出合格提案就交空列表",
+    "一轮最多 2 个提案，direction 必须相同",
+    "mechanism_key 与 params_key 合起来是去重键",
+    "budget_npu_minutes 不能超过剩余预算"
   ],
   "context": {
-    "trial_id": "t003",
-    "baseline": false,
-    "title": "只融合 RMSNorm 算子",
-    "slot": {
-      "slot_id": "slot0",
-      "cards": [
-        0,
-        1,
-        2,
-        3
-      ],
-      "container": "perf",
-      "ports": [
-        8000,
-        8003
-      ],
-      "numa": null,
-      "cpus": null,
-      "workdir": "/work/s0"
+    "generator": "vllm",
+    "primary": "ttft_ms",
+    "round": 2,
+    "max_proposals_per_round": 2,
+    "metrics": {
+      "ttft_ms": {
+        "direction": "lower"
+      },
+      "tpot_ms": {
+        "direction": "lower"
+      },
+      "qps_per_card": {
+        "direction": "higher"
+      },
+      "throughput_tok_s": {
+        "direction": "higher"
+      }
     },
-    "approved_minutes": 30.0,
+    "baseline": {
+      "ttft_ms": {
+        "median": 310.0,
+        "lo": 308.76,
+        "hi": 311.24
+      },
+      "qps_per_card": {
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054
+      },
+      "throughput_tok_s": {
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843
+      },
+      "tpot_ms": {
+        "median": 11.2,
+        "lo": 11.155,
+        "hi": 11.245
+      }
+    },
+    "targets": {
+      "ttft_ms": 300
+    },
+    "sla": {
+      "tpot_ms": 11.5,
+      "ttft_ms": 450
+    },
+    "sla_missed": null,
+    "boundary": {
+      "params": true,
+      "code": true,
+      "operators": true,
+      "quant": true,
+      "speculative": true
+    },
     "workload": {
       "input_len": 11500,
       "output_len": 200,
@@ -73,27 +93,62 @@
       ],
       "cards": 4,
       "warmup_requests": 64,
-      "repeats_formal": 5,
-      "work_point": 8
+      "repeats_formal": 5
     },
-    "card": "trials/t003/card.yaml",
-    "implement": "trials/t003/implement.yaml",
-    "numerics_changed": false,
-    "accuracy": {
-      "small_set": {
-        "name": "gsm8k_50",
-        "max_drop_items": 1
+    "remaining_minutes": 680.0,
+    "recent_trials": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获",
+        "status": "archived",
+        "attribution": "consistent",
+        "adopt": true,
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "actual_median": 310.0,
+        "gain": 24.899999999999977,
+        "calibration": 1.0,
+        "narrative": "总结合理：省下的时间和 host prof 对得上。采纳，champion 切到 t002。",
+        "failed_gates": []
+      }
+    ],
+    "already_taken": [
+      {
+        "mechanism_key": "baseline",
+        "params_key": "baseline",
+        "status": "in_trial"
       },
-      "mid_set": "mid_v1",
-      "full_set": "full_v1"
-    },
-    "small_set": null,
-    "mid_set": null,
-    "full_set": null,
-    "vault_budget": {
-      "full_v1": 1,
-      "mid_v1": 1
-    }
+      {
+        "mechanism_key": "graph_mode.piecewise",
+        "params_key": "graph_mode=prefill+decode",
+        "status": "archived"
+      }
+    ],
+    "rejected_candidates": [],
+    "stopped_trials": [],
+    "falsified": [],
+    "experiences": [
+      {
+        "experience_id": "x001",
+        "source": "project",
+        "statement": "估图模式的收益前，先把图前准备按来源拆开",
+        "scope": null
+      }
+    ],
+    "se_analysis": "reports/SE整体分析_r1.md",
+    "prof_dir": "trials/t001/prof",
+    "adopted": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获"
+      }
+    ]
   },
-  "issued_at": "2026-12-04T23:43:27+08:00"
+  "issued_at": "2026-12-08T10:32:22+08:00"
 }

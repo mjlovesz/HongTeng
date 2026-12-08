@@ -1,0 +1,10 @@
+{
+  "branch": "exp",
+  "commit": "deadbeef",
+  "changed_files": [],
+  "build_ok": true,
+  "artifacts": {
+    "weights_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "plugin_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  }
+}

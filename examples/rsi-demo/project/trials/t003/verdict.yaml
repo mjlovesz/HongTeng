@@ -1,30 +1,19 @@
 {
   "attribution": "theory",
-  "narrative": "图前准备从 24 降到 13 ms",
+  "narrative": "总结合理。假设 decode_bound 被数据否定：瓶颈不在算子，在图捕获。不采纳，记入已证伪集。",
   "evidence": [
     "hostprof/"
   ],
   "adopt": false,
-  "experiences": [
-    {
-      "kind": "pitfall",
-      "statement": "只融合 RMSNorm 时，算子省下的时间被图前准备吃掉，端到端没有收益",
-      "evidence": [
-        "trials/t003/prof"
-      ],
-      "trigger": {
-        "domains": [
-          "vllm"
-        ],
-        "topics": [
-          "图模式"
-        ],
-        "change_types": [
-          "params"
-        ]
-      }
-    }
-  ],
+  "experiences": [],
   "repeated_pitfalls": [],
-  "reviewed_by": "se"
+  "reviewed_by": "se",
+  "summary_ok": true,
+  "experience_verdicts": [
+    {
+      "experience_id": "x002",
+      "accept": true,
+      "note": "结论能对上 prof，收下"
+    }
+  ]
 }

@@ -1,0 +1,109 @@
+{
+  "task_id": "k034",
+  "kind": "execute",
+  "ref": "t005",
+  "role": "Executor",
+  "objective": "测量 FO 部署好的服务，写事实记录",
+  "todo": [
+    "1. 只读核对卡位、容器、占用进程，确认 FO 部署的服务还在（任务书 context.endpoint 可达）",
+    "2. 核对实际加载的提交、.so 路径、权重和插件的 sha256，要和部署记录、实现记录一致。不一致就停下报告，不要换",
+    "3. 预热 64 个请求。服务已在跑，不重启",
+    "4. 跑约定用例（正确性）。不跑完不进正式测量",
+    "5. 工作点（8）和并发 1 各测 5 轮正式轮（kind 分别写 work_point、c1）；其余并发点短轮 2 轮（kind 写 sweep）",
+    "采 prof（实验卡写了要采才采）：单独一轮，条件 kind 写 prof，轮次标 profiling: true",
+    "清场：停服务、释放卡",
+    "写运行记录 trials/t005/run/run.yaml"
+  ],
+  "inputs": {
+    "card": "trials/t005/card.yaml",
+    "implement": "trials/t005/implement.yaml",
+    "deploy": "trials/t005/deploy.yaml"
+  },
+  "output": {
+    "path": "trials/t005/run/run.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "每轮原始输出写成一个 JSON：字段 requests、errors、input_len、hits、queries、duration_s、ttft_ms（逐请求的列表）、tpot_ms（每个成功请求一项）、output_tokens",
+    "每轮在运行记录里登记相对路径和 sha256。评分器只读原始文件、自己算指标；记录里抄写的数不参与评分",
+    "不丢慢请求、不丢失败请求、不挑轮次。ttft 的样本数必须等于发出请求数",
+    "首轮冷启动保留：excluded: true，reason: cold_start。除首轮外不许剔除轮次",
+    "采 prof 时的数只放进 kind: prof 的条件，不进正式成绩",
+    "机时上限 30.0 分钟，超时按实际占用记账并判无效",
+    "口径：输入 11500，命中率窗口 [0.37, 0.43]，预热 64 个请求",
+    "遇到异常就停下，在运行记录里如实写。工具故障标无效，不凑数",
+    "运行记录字段：start、end（带时区）、slot_id、container、weights_sha256、plugin_sha256、steps（name、ok）、conditions（condition、kind、rounds：每轮 file、sha256、excluded、reason、profiling）、accuracy",
+    "steps 的顺序固定：check_env → warmup → correctness → small_set（改数值时）→ formal → sweep → prof（可选）→ cleanup",
+    "start 照抄任务书 context.occupancy_start：占卡时间从租约发出算起，FO 部署的时间也在里面。end 写清场结束的时间",
+    "只动这个卡槽和 trials/t005/。不改 FO 的代码、配置和实验卡。只报事实，不判收益",
+    "权重或插件的校验值必须和上机前登记的一致；不一致就停下报告，不要换"
+  ],
+  "context": {
+    "card": "trials/t005/card.yaml",
+    "implement": "trials/t005/implement.yaml",
+    "deploy": "trials/t005/deploy.yaml",
+    "run_dir": "trials/t005/run",
+    "prof_dir": "trials/t005/prof",
+    "trial_id": "t005",
+    "baseline": false,
+    "title": "整图捕获，预热加到 400 轮",
+    "generator": "vllm",
+    "slot": {
+      "slot_id": "slot1",
+      "cards": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "container": "perf",
+      "ports": [
+        8010,
+        8013
+      ],
+      "numa": null,
+      "cpus": null,
+      "workdir": "/work/s1"
+    },
+    "approved_minutes": 30.0,
+    "workload": {
+      "input_len": 11500,
+      "output_len": 200,
+      "hit_rate_window": [
+        0.37,
+        0.43
+      ],
+      "concurrency_points": [
+        1,
+        4,
+        8,
+        16,
+        32
+      ],
+      "cards": 4,
+      "warmup_requests": 64,
+      "repeats_formal": 5,
+      "work_point": 8
+    },
+    "occupancy_start": "2026-12-08T10:32:25+08:00",
+    "endpoint": "http://127.0.0.1:8000/v1",
+    "numerics_changed": false,
+    "accuracy": {
+      "small_set": {
+        "name": "gsm8k_50",
+        "max_drop_items": 1
+      },
+      "mid_set": "mid_v1",
+      "full_set": "full_v1"
+    },
+    "small_set": null,
+    "mid_set": null,
+    "full_set": null,
+    "vault_budget": {
+      "full_v1": 1,
+      "mid_v1": 1
+    },
+    "dialog_room": "t005"
+  },
+  "issued_at": "2026-12-08T10:32:25+08:00"
+}

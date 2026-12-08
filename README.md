@@ -1,8 +1,8 @@
-# SixAgents
+# 红藤
 
 昇腾 NPU 上大模型推理的性能调优。流程由代码引擎编排，技术判断由多角色子代理做。
 
-用户说一句“优化某模型”，主会话担任 Operator，用引擎的命令行驱动流程：摸底、起草契约、跑基线、分析、做实验、终验、蒸馏经验。子代理按引擎发出的任务书干活，交回的文件由引擎校验和评分。人只在停点上做批准。
+用户说一句“优化某模型”，主会话担任 Operator，用引擎的命令行驱动流程：摸底、起草契约、跑基线、SE 审批基线、内环一轮轮做实验、终验、蒸馏经验。内环每轮 SE 从顶到底分析，各方向 FO 提实验，Reviewer 评审方案并每 30 分钟跟踪进展，Executor 测量，SE 评估总结。子代理按引擎发出的任务书干活，交回的文件由引擎校验和评分。人只在停点上做批准。
 
 五个特点：
 
@@ -22,10 +22,10 @@ littlesix/
 ├── examples/
 │   ├── sample-project/    旧流程的样例项目
 │   └── rsi-demo/          引擎流程的演示项目（示例数据，不是实测）
-└── .agents/skills/SixAgents/
+└── .agents/skills/HongTeng/
     ├── SKILL.md           入口：Operator 做什么、角色文件索引、命令表、规则
     ├── engine/            编排器、评分器、门禁、注册表、密封库、命令行、离线 web。纯标准库
-    ├── roles/             operator.md 是主会话；engine/ 下是每种任务的角色；fo/ 是各方向的生成器
+    ├── roles/             overview.md 是角色总表；operator.md 是主会话；engine/ 下是每种任务的角色；fo/ 是各方向
     ├── templates/         文档模板，含 contract.yaml
     ├── knowledge/         口径、理论先行、profiling（含 prof-report/）、远端操作、代码管理、经验清单、CANNBot 分配
     └── scripts/           check_contract.py 校验契约；prof_report/ 模型结构与算子耗时树表
@@ -34,9 +34,10 @@ littlesix/
 ## 怎么用
 
 1. 在这个目录下打开 ZCode。skill 放在 `.agents/skills/`，ZCode 会自动识别。
-2. 在别的项目里用，把 `.agents/skills/SixAgents` 整个目录复制到那个项目的 `.agents/skills/` 下。
+2. 在别的项目里用，把 `.agents/skills/HongTeng` 整个目录复制到那个项目的 `.agents/skills/` 下。
 3. 新开一轮对话，直接说调优需求，例如“优化 qwen3.8 模型”。
 4. 主会话先摸底、起草契约，然后停下来等你拍板 SLA、负载口径、优化边界和停止点。拍板后它自己往下跑，只在停点上再找你。
+5. 子代理之间的问答走本地对话服务器。宿主要登记一次 MCP 入口 `hongteng-dialog`，配置见 `SKILL.md` 的“对话服务器的 MCP 入口”。
 
 进度看项目目录下 `web/index.html`。引擎流程长什么样，可以看演示项目：`python -I examples/rsi-demo/build.py`，然后打开 `examples/rsi-demo/project/web/index.html`。
 

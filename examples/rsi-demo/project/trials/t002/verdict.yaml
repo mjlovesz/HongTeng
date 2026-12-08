@@ -1,30 +1,19 @@
 {
   "attribution": "consistent",
-  "narrative": "图前准备从 24 降到 13 ms",
+  "narrative": "总结合理：省下的时间和 host prof 对得上。采纳，champion 切到 t002。",
   "evidence": [
     "hostprof/"
   ],
   "adopt": true,
-  "experiences": [
-    {
-      "kind": "corrected",
-      "statement": "估图模式的收益前，先把图前准备按来源拆开",
-      "evidence": [
-        "trials/t/x/hostprof"
-      ],
-      "trigger": {
-        "domains": [
-          "vllm"
-        ],
-        "topics": [
-          "图模式"
-        ],
-        "change_types": [
-          "params"
-        ]
-      }
-    }
-  ],
+  "experiences": [],
   "repeated_pitfalls": [],
-  "reviewed_by": "se"
+  "reviewed_by": "se",
+  "summary_ok": true,
+  "experience_verdicts": [
+    {
+      "experience_id": "x001",
+      "accept": true,
+      "note": "结论能对上 prof，收下"
+    }
+  ]
 }

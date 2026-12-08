@@ -1,0 +1,61 @@
+{
+  "theory": {
+    "what": "图模式从只捕获 decode 改成 decode 加 prefill",
+    "why_faster": "算子下发被图吸收",
+    "question": "TTFT 降多少",
+    "hypothesis": "图前准备的主机下发会被图捕获吸收"
+  },
+  "expected": {
+    "ttft_ms": {
+      "range": [
+        305,
+        315
+      ],
+      "upper": 301,
+      "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+    },
+    "tpot_ms": {
+      "range": [
+        10.8,
+        12.0
+      ],
+      "basis": "基线波动范围"
+    }
+  },
+  "mechanism_holds_if": "host prof 里图前准备小于 5 ms",
+  "mechanism_fails_if": "那段不变，或 TTFT 上升",
+  "trial_plan": [
+    {
+      "note": "单试次"
+    }
+  ],
+  "changes": {
+    "types": [
+      "params"
+    ],
+    "files": [],
+    "keys": [
+      "graph_mode"
+    ]
+  },
+  "numerics_changed": false,
+  "resources": {
+    "cards": 4,
+    "npu_minutes": 30,
+    "hostprof": false
+  },
+  "acceptance": [
+    {
+      "metric": "ttft_ms",
+      "op": "lt",
+      "value": 333
+    },
+    {
+      "metric": "tpot_ms",
+      "op": "within_pct",
+      "value": 5
+    }
+  ],
+  "compare_to": "t002",
+  "cited_experiences": []
+}

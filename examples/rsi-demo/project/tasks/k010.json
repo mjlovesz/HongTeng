@@ -1,104 +1,397 @@
 {
   "task_id": "k010",
-  "kind": "plan_card",
-  "ref": "t003",
-  "role": "Implementer",
-  "objective": "写实验卡",
+  "kind": "summarize",
+  "ref": "t002",
+  "role": "FO（vllm）",
+  "objective": "对照预期分析结果，写实验总结和经验",
   "todo": [
-    "读候选、基线分数、检索到的经验",
-    "写理论分析四项",
-    "写主指标的预期区间和上界，附推导依据",
-    "写机制成立和不成立各应看到什么",
-    "写改动白名单、试次计划、资源、验收标准",
-    "compare_to 指向当前 champion"
+    "读实验卡、评分、门禁结果、运行记录、部署记录和 prof",
+    "先判定结果属于哪一类：as_expected 符合预期；partial 有提升但没到预期；no_effect 没效果或更差",
+    "分析原因，这一步最重要：先查改动有没有按设计完全生效（实践问题：身份核对记录、日志、开关），再查推导（理论问题）。需要 prof 而这次没采的，写进续做提案",
+    "每一类结果都要总结经验，写经验条目",
+    "met_target 照数据写：主指标落在预期区间内、验收标准全过就是 true。引擎会核对",
+    "达到自己提的目标，这条实验线就停。没达到、还有修复或优化思路的，写续做提案 follow_up（candidate 加 card），它会重新过评审和排序"
   ],
   "inputs": {
-    "candidate": {
-      "generator": "operators",
-      "title": "只融合 RMSNorm 算子",
-      "mechanism_key": "operators.fuse_rmsnorm",
-      "params_key": "fuse=rmsnorm",
-      "assumption_keys": [
-        "decode_bound"
-      ],
-      "expected": {
-        "ttft_ms": {
-          "baseline": 334.9,
-          "range": [
-            300,
-            310
-          ],
-          "upper": 305,
-          "basis": "算子耗时下界推算"
-        },
-        "tpot_ms": {
-          "range": [
-            10.8,
-            12.0
-          ],
-          "basis": "基线波动"
-        }
-      },
-      "confidence": 0.7,
-      "cost_tier": "high",
-      "changes": {
-        "types": [
-          "params"
-        ],
-        "files": [],
-        "keys": [
-          "graph_mode"
-        ]
-      },
-      "numerics_changed": false,
-      "risk": [
-        "捕获失败"
-      ],
-      "budget_npu_minutes": 30,
-      "evidence": []
-    },
-    "experiences": [],
-    "review_comments": null
+    "card": "trials/t002/card.yaml",
+    "run_dir": "trials/t002/run",
+    "deploy": "trials/t002/deploy.yaml"
   },
   "output": {
-    "path": "trials/t003/card.yaml",
+    "path": "trials/t002/summary.yaml",
     "format": "yaml"
   },
   "rules": [
-    "预期要在看到数据之前定死，必须是区间，不能是点估计",
-    "验收标准必须能用数据判定，且含主指标一条",
-    "改动白名单不能超出契约的优化边界",
-    "上一次审卡被打回时要按意见改，三次打回候选作废"
+    "总结的第一句讲清做了什么实验、提升了多少。没达标的说明差多少",
+    "分析只写有证据的。没验证的写进阻塞或未验证项",
+    "经验条目字段：kind（pitfall / practice / corrected / checkpoint）、statement、evidence；trigger 和 scope 可省略",
+    "不改实验卡、不改运行记录、不改口径"
   ],
   "context": {
-    "required": [
-      "theory（what、why_faster、question、hypothesis 四项）",
-      "expected（主指标要有 range、upper、basis）",
-      "mechanism_holds_if、mechanism_fails_if",
-      "trial_plan（列表）",
-      "changes（types 与候选一致，files 是白名单）",
-      "numerics_changed",
-      "resources（cards、npu_minutes、hostprof）",
-      "acceptance",
-      "compare_to",
-      "cited_experiences"
+    "trial_id": "t002",
+    "title": "图模式改为分段捕获",
+    "generator": "vllm",
+    "card": "trials/t002/card.yaml",
+    "card_sha256": "a868b60099ed1fd308ce084ece84b0996eb6189a9bcc3b014e5c7c06f827568a",
+    "run_id": "r002",
+    "gates": [
+      {
+        "gate": "environment",
+        "ok": 1,
+        "detail": ""
+      },
+      {
+        "gate": "runtime",
+        "ok": 1,
+        "detail": ""
+      },
+      {
+        "gate": "tool_integrity",
+        "ok": 1,
+        "detail": ""
+      },
+      {
+        "gate": "no_baseline",
+        "ok": 1,
+        "detail": ""
+      },
+      {
+        "gate": "weights_identity",
+        "ok": 1,
+        "detail": ""
+      }
     ],
-    "acceptance_ops": {
-      "lt/le/gt/ge": "value",
-      "between": "range: [下限, 上限]",
-      "within_pct": "value（相对基线的百分比）"
-    },
-    "metrics": [
-      "ttft_ms",
-      "tpot_ms",
-      "qps_per_card",
-      "throughput_tok_s"
+    "scores": [
+      {
+        "scope": "work_point",
+        "metric": "ttft_ms",
+        "median": 310.0,
+        "lo": 308.76,
+        "hi": 311.24,
+        "vs_champion": 7.435055240370253,
+        "gain": 24.899999999999977,
+        "calib": 1.0,
+        "in_expected": 1,
+        "confirmed": 1,
+        "regressed": 0
+      },
+      {
+        "scope": "work_point",
+        "metric": "qps_per_card",
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054,
+        "vs_champion": 0.0,
+        "gain": 0.0,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": 0,
+        "regressed": 0
+      },
+      {
+        "scope": "work_point",
+        "metric": "throughput_tok_s",
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843,
+        "vs_champion": 0.0,
+        "gain": 0.0,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": 0,
+        "regressed": 0
+      },
+      {
+        "scope": "work_point",
+        "metric": "tpot_ms",
+        "median": 11.2,
+        "lo": 11.155,
+        "hi": 11.245,
+        "vs_champion": 1.8404907975460196,
+        "gain": 0.21000000000000085,
+        "calib": 21.000000000000533,
+        "in_expected": 1,
+        "confirmed": 1,
+        "regressed": 0
+      },
+      {
+        "scope": "c1",
+        "metric": "ttft_ms",
+        "median": 146.2,
+        "lo": 145.615,
+        "hi": 146.785,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "c1",
+        "metric": "qps_per_card",
+        "median": 0.03400000002505263,
+        "lo": 0.03400000002505263,
+        "hi": 0.03400000002505263,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "c1",
+        "metric": "throughput_tok_s",
+        "median": 27.200000020042104,
+        "lo": 27.200000020042104,
+        "hi": 27.200000020042104,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "c1",
+        "metric": "tpot_ms",
+        "median": 9.63,
+        "lo": 9.591,
+        "hi": 9.669,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:4",
+        "metric": "ttft_ms",
+        "median": 198.897,
+        "lo": 198.5,
+        "hi": 199.294,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:4",
+        "metric": "qps_per_card",
+        "median": 0.128,
+        "lo": 0.128,
+        "hi": 0.128,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:4",
+        "metric": "throughput_tok_s",
+        "median": 102.4,
+        "lo": 102.4,
+        "hi": 102.4,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:4",
+        "metric": "tpot_ms",
+        "median": 10.1795,
+        "lo": 10.159,
+        "hi": 10.2,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:16",
+        "metric": "ttft_ms",
+        "median": 612.222,
+        "lo": 611.0,
+        "hi": 613.444,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:16",
+        "metric": "qps_per_card",
+        "median": 0.2290000008677895,
+        "lo": 0.2290000008677895,
+        "hi": 0.2290000008677895,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:16",
+        "metric": "throughput_tok_s",
+        "median": 183.2000006942316,
+        "lo": 183.2000006942316,
+        "hi": 183.2000006942316,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:16",
+        "metric": "tpot_ms",
+        "median": 13.1735,
+        "lo": 13.147,
+        "hi": 13.2,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:32",
+        "metric": "ttft_ms",
+        "median": 1106.208,
+        "lo": 1104.0,
+        "hi": 1108.416,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:32",
+        "metric": "qps_per_card",
+        "median": 0.25100000051521054,
+        "lo": 0.25100000051521054,
+        "hi": 0.25100000051521054,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:32",
+        "metric": "throughput_tok_s",
+        "median": 200.80000041216843,
+        "lo": 200.80000041216843,
+        "hi": 200.80000041216843,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      },
+      {
+        "scope": "sweep:32",
+        "metric": "tpot_ms",
+        "median": 14.969999999999999,
+        "lo": 14.94,
+        "hi": 15.0,
+        "vs_champion": null,
+        "gain": null,
+        "calib": null,
+        "in_expected": null,
+        "confirmed": null,
+        "regressed": null
+      }
     ],
-    "compare_to": "t001",
-    "resources": {
-      "cards": 4
+    "baseline": {
+      "ttft_ms": {
+        "median": 334.9,
+        "lo": 333.56,
+        "hi": 336.24
+      },
+      "qps_per_card": {
+        "median": 0.18799999960421054,
+        "lo": 0.18799999960421054,
+        "hi": 0.18799999960421054
+      },
+      "throughput_tok_s": {
+        "median": 150.39999968336843,
+        "lo": 150.39999968336843,
+        "hi": 150.39999968336843
+      },
+      "tpot_ms": {
+        "median": 11.41,
+        "lo": 11.364,
+        "hi": 11.456
+      }
     },
-    "numerics_changed": false
+    "expected": {
+      "ttft_ms": {
+        "range": [
+          305,
+          315
+        ],
+        "upper": 301,
+        "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+      },
+      "tpot_ms": {
+        "range": [
+          10.8,
+          12.0
+        ],
+        "basis": "基线波动范围"
+      }
+    },
+    "primary": "ttft_ms",
+    "sla": {
+      "tpot_ms": 11.5,
+      "ttft_ms": 450
+    },
+    "machine_eligible": true,
+    "machine_reasons": [],
+    "acceptance": [
+      {
+        "i": 0,
+        "ok": true,
+        "note": "ttft_ms lt 333，实测 310"
+      },
+      {
+        "i": 1,
+        "ok": true,
+        "note": "tpot_ms within_pct 5，实测 11.2"
+      }
+    ],
+    "cited_experiences": [],
+    "prof_dir": "trials/t002/prof",
+    "deploy": {
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "code_commit": "deadbeef",
+      "weights_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "plugin_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "tracks": [],
+    "dialog_room": "t002",
+    "se_analysis": "reports/SE整体分析_r1.md"
   },
-  "issued_at": "2026-12-04T23:43:26+08:00"
+  "issued_at": "2026-12-08T10:32:22+08:00"
 }

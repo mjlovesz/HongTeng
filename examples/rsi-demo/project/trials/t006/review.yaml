@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reviewer": "se",
+  "comments": "预期区间 318 到 326 没有依据：通信只占 12%，全拿掉也只有 4 ms。先补 prof 再提"
+}

@@ -1,0 +1,62 @@
+{
+  "task_id": "k029",
+  "kind": "deploy",
+  "ref": "t004",
+  "role": "FO（vllm）",
+  "objective": "在租来的卡槽上部署并启动本试次的服务",
+  "todo": [
+    "1. 只读核对卡位、容器、占用进程。卡被别人占着就停下报告；契约 authorized 没写的清场动作不要做",
+    "2. 核对实际加载的提交、.so 路径，算出权重和插件的 sha256，要和实现记录一致。不一致就停下报告，不要换",
+    "3. 按卡部署本试次的代码和配置，启动脚本放 trials/t004/cmd/。环境变量基线保持不变，只改实验卡写的变量",
+    "4. 启动服务，等就绪。最多发 5 个请求确认服务活着。正式测量交 Executor，自己不压测",
+    "5. 交部署记录：服务地址、提交号、权重和插件的校验值。起不来就如实写 ok: false 和原因"
+  ],
+  "inputs": {
+    "card": "trials/t004/card.yaml",
+    "implement": "trials/t004/implement.yaml",
+    "deploy": "trials/t004/deploy.yaml",
+    "run_dir": "trials/t004/run",
+    "prof_dir": "trials/t004/prof"
+  },
+  "output": {
+    "path": "trials/t004/deploy.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "机时上限 30.0 分钟，从租约发出算起，含 Executor 测量的时间。机时从租约发出记到清场",
+    "只动这个卡槽和 trials/t004/。别的试次可能同时在别的卡槽上跑，互不碰",
+    "不改口径、不改负载。实验卡冻结后不改。Reviewer 的微调建议经对话房间下达，步骤边界看一眼",
+    "部署记录字段：ok（失败才写 false）、endpoint、code_commit、weights_sha256、plugin_sha256；失败时另写 errors（列表）和 minutes（可省，省了按租约发出到现在算）"
+  ],
+  "context": {
+    "card": "trials/t004/card.yaml",
+    "implement": "trials/t004/implement.yaml",
+    "deploy": "trials/t004/deploy.yaml",
+    "run_dir": "trials/t004/run",
+    "prof_dir": "trials/t004/prof",
+    "trial_id": "t004",
+    "title": "分段捕获，预热加到 200 轮",
+    "generator": "vllm",
+    "slot": {
+      "slot_id": "slot0",
+      "cards": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "container": "perf",
+      "ports": [
+        8000,
+        8003
+      ],
+      "numa": null,
+      "cpus": null,
+      "workdir": "/work/s0"
+    },
+    "approved_minutes": 30.0,
+    "dialog_room": "t004",
+    "se_analysis": "reports/SE整体分析_r3.md"
+  },
+  "issued_at": "2026-12-08T10:32:25+08:00"
+}

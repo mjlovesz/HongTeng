@@ -1,0 +1,174 @@
+{
+  "start": "2026-12-08T10:08:26+08:00",
+  "end": "2026-12-08T10:32:26+08:00",
+  "slot_id": "slot0",
+  "container": "perf",
+  "weights_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "plugin_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "steps": [
+    {
+      "name": "check_env",
+      "ok": true
+    },
+    {
+      "name": "warmup",
+      "ok": true
+    },
+    {
+      "name": "correctness",
+      "ok": true
+    },
+    {
+      "name": "formal",
+      "ok": true
+    },
+    {
+      "name": "sweep",
+      "ok": true
+    },
+    {
+      "name": "cleanup",
+      "ok": true
+    }
+  ],
+  "conditions": [
+    {
+      "condition": 8,
+      "kind": "work_point",
+      "rounds": [
+        {
+          "file": "run/aiperf/c8-r1.json",
+          "sha256": "7750c0c6b5e49d3b318eaecbf97462d5d3f381bd20274c66ef460852f71dfac4",
+          "excluded": true,
+          "reason": "cold_start"
+        },
+        {
+          "file": "run/aiperf/c8-r2.json",
+          "sha256": "478a48bbccf102629c7234269886f881214b58af3221292f78c3abf1cd1cc77d",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c8-r3.json",
+          "sha256": "1a4d59aa57e2e2aad377a4606326d46b44fdd2dd4d3bb002be652190b01c9f44",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c8-r4.json",
+          "sha256": "7750c0c6b5e49d3b318eaecbf97462d5d3f381bd20274c66ef460852f71dfac4",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c8-r5.json",
+          "sha256": "478a48bbccf102629c7234269886f881214b58af3221292f78c3abf1cd1cc77d",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c8-r6.json",
+          "sha256": "1a4d59aa57e2e2aad377a4606326d46b44fdd2dd4d3bb002be652190b01c9f44",
+          "excluded": false,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "condition": 1,
+      "kind": "c1",
+      "rounds": [
+        {
+          "file": "run/aiperf/c1-r1.json",
+          "sha256": "0001a3fddffc2563a5626f1c0613fe944c7555a4b52752df8120eda1af0c8178",
+          "excluded": true,
+          "reason": "cold_start"
+        },
+        {
+          "file": "run/aiperf/c1-r2.json",
+          "sha256": "16b0d242e707e1fb14c8ead1f7e4ddbdcdb1c6beba1cad0cdc5f02ad50908249",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c1-r3.json",
+          "sha256": "99a9f93b9abcff3c665bb08403899aa2008d019e5ad9a216c4146c140ca5af76",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c1-r4.json",
+          "sha256": "0001a3fddffc2563a5626f1c0613fe944c7555a4b52752df8120eda1af0c8178",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c1-r5.json",
+          "sha256": "16b0d242e707e1fb14c8ead1f7e4ddbdcdb1c6beba1cad0cdc5f02ad50908249",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c1-r6.json",
+          "sha256": "99a9f93b9abcff3c665bb08403899aa2008d019e5ad9a216c4146c140ca5af76",
+          "excluded": false,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "condition": 4,
+      "kind": "sweep",
+      "rounds": [
+        {
+          "file": "run/aiperf/c4-r1.json",
+          "sha256": "a23c7ebdc3e3b45eee27fba1a03e60da2d3a31d59c375f07d4f3aed1430d5bc0",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c4-r2.json",
+          "sha256": "a7cec2368c151c35e1a25bcc1558112434c7008c65c76f62d1adba0884935385",
+          "excluded": false,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "condition": 16,
+      "kind": "sweep",
+      "rounds": [
+        {
+          "file": "run/aiperf/c16-r1.json",
+          "sha256": "49d3a9cb216c09b720f6422a97577b7380537352ce38a83335e20e6b9b8fe8ad",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c16-r2.json",
+          "sha256": "47b6b520b8b1b4cbe4c8a1aac4d2f74860f348bcb6ceba4322523e6461599aa1",
+          "excluded": false,
+          "reason": null
+        }
+      ]
+    },
+    {
+      "condition": 32,
+      "kind": "sweep",
+      "rounds": [
+        {
+          "file": "run/aiperf/c32-r1.json",
+          "sha256": "351ab21a58fbcfe46e8d0db4d76fa87fdd8de0355e418ef9968a2bd7ae86a1c5",
+          "excluded": false,
+          "reason": null
+        },
+        {
+          "file": "run/aiperf/c32-r2.json",
+          "sha256": "7445098702d892db686278854368986739b9e09c3ece341e3122df603e2e17b8",
+          "excluded": false,
+          "reason": null
+        }
+      ]
+    }
+  ]
+}

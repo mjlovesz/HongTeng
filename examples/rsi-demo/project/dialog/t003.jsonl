@@ -1,0 +1,2 @@
+{"id": 1, "at": "2026-12-08T10:32:23+08:00", "from": "Reviewer", "kind": "question", "text": "预期 300 到 310 的依据是什么？", "to": "FO（vllm）"}
+{"id": 2, "at": "2026-12-08T10:32:23+08:00", "from": "FO 对话分身（vllm）", "kind": "answer", "text": "算子耗时下界：RMSNorm 占 decode 计算的 9%，融合后省一半。", "to": "Reviewer"}

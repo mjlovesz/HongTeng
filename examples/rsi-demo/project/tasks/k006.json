@@ -1,28 +1,69 @@
 {
   "task_id": "k006",
-  "kind": "implement",
-  "ref": "t002",
-  "role": "Implementer",
-  "objective": "本地开发与上机前准备",
+  "kind": "order",
+  "ref": null,
+  "role": "Strategist",
+  "objective": "给过了评审的实验排先后",
   "todo": [
-    "在本地分支开发，只改白名单里的文件",
-    "改了代码要编译通过",
-    "记提交号，未提交的改动存补丁",
-    "记权重和插件的 sha256，上机后核对用"
+    "读每个试次的实验卡、Reviewer 的意见、SE 整体分析（有的话）",
+    "收益大、代价小、把握大的排前面。互为前提的按前提先后来",
+    "输出试次编号列表，先做的在前，写清依据"
   ],
   "inputs": {
-    "card": "trials/t002/card.yaml"
+    "trials": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获",
+        "generator": "vllm",
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "confidence": 0.7,
+        "cost_tier": "low",
+        "budget_npu_minutes": 30.0,
+        "review": "预期推导成立",
+        "parent_trial": null
+      }
+    ],
+    "se_analysis": "reports/SE整体分析_r1.md"
   },
   "output": {
-    "path": "trials/t002/implement.yaml",
+    "path": "tasks/out/order-k006.yaml",
     "format": "yaml"
   },
   "rules": [
-    "实际改动文件不能超出实验卡的白名单",
-    "字段：branch、commit、changed_files、build_ok、artifacts（weights_sha256、plugin_sha256）、patch_path（可选）"
+    "order 要正好列出任务书里的全部试次，不重复",
+    "排序只看技术上的先后和收益、代价，不写“等卡”。有卡的都会并行做"
   ],
   "context": {
-    "allowlist": []
+    "trial_ids": [
+      "t002"
+    ],
+    "trials": [
+      {
+        "trial_id": "t002",
+        "title": "图模式改为分段捕获",
+        "generator": "vllm",
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "confidence": 0.7,
+        "cost_tier": "low",
+        "budget_npu_minutes": 30.0,
+        "review": "预期推导成立",
+        "parent_trial": null
+      }
+    ]
   },
-  "issued_at": "2026-12-04T23:43:26+08:00"
+  "issued_at": "2026-12-08T10:32:21+08:00"
 }

@@ -1,0 +1,19 @@
+{
+  "attribution": "consistent",
+  "narrative": "总结合理：Reviewer 的微调意见被数据证实。采纳，champion 切到 t004。",
+  "evidence": [
+    "hostprof/"
+  ],
+  "adopt": true,
+  "experiences": [],
+  "repeated_pitfalls": [],
+  "reviewed_by": "se",
+  "summary_ok": true,
+  "experience_verdicts": [
+    {
+      "experience_id": "x003",
+      "accept": true,
+      "note": "结论能对上 prof，收下"
+    }
+  ]
+}

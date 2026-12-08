@@ -1,0 +1,56 @@
+{
+  "task_id": "k031",
+  "kind": "track",
+  "ref": "t004",
+  "role": "Reviewer",
+  "objective": "跟踪进展：实验有没有跑偏，机时够不够",
+  "todo": [
+    "读实验卡、实现记录、部署记录（有的话）、运行目录里的事实，以及对话房间里已有的往来",
+    "经对话房间向 FO 了解进展：做到哪一步、在做什么方向、有没有动实验卡上没写的东西。有提问就等人答（主会话会派 FO 对话分身进房间）",
+    "对照实验卡判断：在轨、跑偏、做不完。跑偏的把微调建议用 suggestion 发进房间，交给在跑的 FO，并写进 comments",
+    "租约快到期的，判断停下还是续时：实验快做完且有希望成功的才续，分钟数写 extend_minutes",
+    "把结论写到输出路径"
+  ],
+  "inputs": {
+    "card": "trials/t004/card.yaml",
+    "implement": "trials/t004/implement.yaml",
+    "deploy": "trials/t004/deploy.yaml",
+    "run_dir": "trials/t004/run"
+  },
+  "output": {
+    "path": "trials/t004/track-1.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "decision 只能是 continue、adjust、stop",
+    "判 stop 之前确认：做的和实验卡不是一回事，或明显做不完，或继续只是浪费机时",
+    "extend_minutes 只在契约剩余的总机时里续，不够会被拒；要追加总机时得由人批",
+    "不改实验卡、不改运行记录、不改口径"
+  ],
+  "context": {
+    "trial_id": "t004",
+    "title": "分段捕获，预热加到 200 轮",
+    "generator": "vllm",
+    "seq": 1,
+    "status": "deployed",
+    "card": "trials/t004/card.yaml",
+    "card_sha256": "b6c44bff66da3bdd8001677e34a49cfe2c0414f74e1db3a168b82d3750ccdc7a",
+    "implement": "trials/t004/implement.yaml",
+    "deploy": {
+      "endpoint": "http://127.0.0.1:8000/v1",
+      "code_commit": "deadbeef",
+      "weights_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "plugin_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "lease": {
+      "lease_id": "l004",
+      "slot_id": "slot0",
+      "granted_at": "2026-12-08T10:10:25+08:00",
+      "approved_minutes": 30.0
+    },
+    "now": "2026-12-08T10:32:25+08:00",
+    "dialog_room": "t004",
+    "se_analysis": "reports/SE整体分析_r3.md"
+  },
+  "issued_at": "2026-12-08T10:32:25+08:00"
+}

@@ -1,0 +1,41 @@
+{
+  "task_id": "k032",
+  "kind": "implement",
+  "ref": "t005",
+  "role": "FO（vllm）",
+  "objective": "本地开发与上机前准备",
+  "todo": [
+    "在本地分支开发，只改白名单里的文件",
+    "改了代码要编译通过",
+    "记提交号，未提交的改动存补丁",
+    "记权重和插件的 sha256，部署和测量时核对用",
+    "在进度文件 trials/t005/progress.md 里记进度：做到哪一步、在做什么。Reviewer 跟踪时对话分身要读它"
+  ],
+  "inputs": {
+    "card": "trials/t005/card.yaml",
+    "implement": "trials/t005/implement.yaml",
+    "deploy": "trials/t005/deploy.yaml",
+    "run_dir": "trials/t005/run",
+    "prof_dir": "trials/t005/prof",
+    "se_analysis": "reports/SE整体分析_r3.md"
+  },
+  "output": {
+    "path": "trials/t005/implement.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "实际改动文件不能超出实验卡的白名单",
+    "字段：branch、commit、changed_files、build_ok、artifacts（weights_sha256、plugin_sha256）、patch_path（可选）",
+    "步骤边界和每次本地计时醒来，用 dialog_read 看一眼对话房间有没有微调建议或结论"
+  ],
+  "context": {
+    "card": "trials/t005/card.yaml",
+    "implement": "trials/t005/implement.yaml",
+    "deploy": "trials/t005/deploy.yaml",
+    "run_dir": "trials/t005/run",
+    "prof_dir": "trials/t005/prof",
+    "dialog_room": "t005",
+    "allowlist": []
+  },
+  "issued_at": "2026-12-08T10:32:25+08:00"
+}

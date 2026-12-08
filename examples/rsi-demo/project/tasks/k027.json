@@ -1,0 +1,106 @@
+{
+  "task_id": "k027",
+  "kind": "order",
+  "ref": null,
+  "role": "Strategist",
+  "objective": "给过了评审的实验排先后",
+  "todo": [
+    "读每个试次的实验卡、Reviewer 的意见、SE 整体分析（有的话）",
+    "收益大、代价小、把握大的排前面。互为前提的按前提先后来",
+    "输出试次编号列表，先做的在前，写清依据"
+  ],
+  "inputs": {
+    "trials": [
+      {
+        "trial_id": "t004",
+        "title": "分段捕获，预热加到 200 轮",
+        "generator": "vllm",
+        "expected": {
+          "range": [
+            322,
+            330
+          ],
+          "upper": 318,
+          "basis": "通信占 decode 的 12%，预期拿到一半"
+        },
+        "confidence": 0.7,
+        "cost_tier": "low",
+        "budget_npu_minutes": 30.0,
+        "review": "机制、预期、验收标准对得上，可以上机",
+        "parent_trial": null
+      },
+      {
+        "trial_id": "t005",
+        "title": "整图捕获，预热加到 400 轮",
+        "generator": "vllm",
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "confidence": 0.7,
+        "cost_tier": "low",
+        "budget_npu_minutes": 30.0,
+        "review": "机制、预期、验收标准对得上，可以上机",
+        "parent_trial": null
+      }
+    ],
+    "se_analysis": "reports/SE整体分析_r3.md"
+  },
+  "output": {
+    "path": "tasks/out/order-k027.yaml",
+    "format": "yaml"
+  },
+  "rules": [
+    "order 要正好列出任务书里的全部试次，不重复",
+    "排序只看技术上的先后和收益、代价，不写“等卡”。有卡的都会并行做"
+  ],
+  "context": {
+    "trial_ids": [
+      "t004",
+      "t005"
+    ],
+    "trials": [
+      {
+        "trial_id": "t004",
+        "title": "分段捕获，预热加到 200 轮",
+        "generator": "vllm",
+        "expected": {
+          "range": [
+            322,
+            330
+          ],
+          "upper": 318,
+          "basis": "通信占 decode 的 12%，预期拿到一半"
+        },
+        "confidence": 0.7,
+        "cost_tier": "low",
+        "budget_npu_minutes": 30.0,
+        "review": "机制、预期、验收标准对得上，可以上机",
+        "parent_trial": null
+      },
+      {
+        "trial_id": "t005",
+        "title": "整图捕获，预热加到 400 轮",
+        "generator": "vllm",
+        "expected": {
+          "range": [
+            305,
+            315
+          ],
+          "upper": 301,
+          "basis": "图前准备 33 ms 占 9.9%，预期拿到六到九成"
+        },
+        "confidence": 0.7,
+        "cost_tier": "low",
+        "budget_npu_minutes": 30.0,
+        "review": "机制、预期、验收标准对得上，可以上机",
+        "parent_trial": null
+      }
+    ]
+  },
+  "issued_at": "2026-12-08T10:32:25+08:00"
+}
