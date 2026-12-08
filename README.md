@@ -15,7 +15,7 @@
 ## 目录
 
 ```text
-littlesix/
+HongTeng/
 ├── README.md              本文件
 ├── AGENTS.md              主会话入口
 ├── docs/rsi-design/       工作流设计：设计文档、现状复用对照、论文依据
