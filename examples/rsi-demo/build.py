@@ -27,7 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-sys.path.insert(0, str(REPO / ".agents" / "skills" / "HongTeng"))
+sys.path.insert(0, str(REPO / ".agents" / "skills" / "hongteng"))
 
 from engine import dialog  # noqa: E402
 from engine import experience as exp_mod  # noqa: E402

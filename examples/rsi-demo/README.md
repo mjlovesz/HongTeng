@@ -46,5 +46,5 @@ python -I examples/rsi-demo/build.py
 真实项目不用这个脚本：主会话用 `engine/cli.py` 驱动，生成页面用
 
 ```bash
-python -I .agents/skills/HongTeng/engine/cli.py web --project <项目目录>
+python -I .agents/skills/hongteng/engine/cli.py web --project <项目目录>
 ```

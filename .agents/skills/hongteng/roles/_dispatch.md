@@ -218,7 +218,7 @@ Operator 级的活里只有两件没有任务书：起草契约、审基线，�
 
 ```text
 你是 红藤 的【vllm FO】。
-角色文件：.agents/skills/HongTeng/roles/fo/vllm.md。先读它，以及它要求你读的文件。
+角色文件：.agents/skills/hongteng/roles/fo/vllm.md。先读它，以及它要求你读的文件。
 先复述，再动手：第一段回复用自己的话复述三件事——你负责什么、不负责什么、本次范围是什么。复述不对就停，等项目纠正。
 本次任务：基于基线和模型结构报告，完成 vllm 方向的分析。
 本次范围（每次都写全，不沿用上一次）：
@@ -231,7 +231,7 @@ Operator 级的活里只有两件没有任务书：起草契约、审基线，�
   - C:/work/proj/exps/exp-base/RESULT.md
   - C:/work/proj/reports/模型结构报告.md
   - C:/work/proj/EXPERIENCE.md
-产出（写入）：C:/work/proj/reports/分析报告_vllm.md，用模板 .agents/skills/HongTeng/templates/分析报告.md
+产出（写入）：C:/work/proj/reports/分析报告_vllm.md，用模板 .agents/skills/hongteng/templates/分析报告.md
 边界：不连远端，不改代码。
 完成后按返回格式回复。
 ```

@@ -22,7 +22,7 @@ HongTeng/
 ├── examples/
 │   ├── sample-project/    旧流程的样例项目
 │   └── rsi-demo/          引擎流程的演示项目（示例数据，不是实测）
-└── .agents/skills/HongTeng/
+└── .agents/skills/hongteng/
     ├── SKILL.md           入口：Operator 做什么、角色文件索引、命令表、规则
     ├── engine/            编排器、评分器、门禁、注册表、密封库、命令行、离线 web。纯标准库
     ├── roles/             overview.md 是角色总表；operator.md 是主会话；engine/ 下是每种任务的角色；fo/ 是各方向
@@ -34,7 +34,7 @@ HongTeng/
 ## 怎么用
 
 1. 在这个目录下打开 ZCode。skill 放在 `.agents/skills/`，ZCode 会自动识别。
-2. 在别的项目里用，把 `.agents/skills/HongTeng` 整个目录复制到那个项目的 `.agents/skills/` 下。
+2. 在别的项目里用，把 `.agents/skills/hongteng` 整个目录复制到那个项目的 `.agents/skills/` 下。
 3. 新开一轮对话，直接说调优需求，例如“优化 qwen3.8 模型”。
 4. 主会话先摸底、起草契约，然后停下来等你拍板 SLA、负载口径、优化边界和停止点。拍板后它自己往下跑，只在停点上再找你。
 5. 子代理之间的问答走本地对话服务器。宿主要登记一次 MCP 入口 `hongteng-dialog`，配置见 `SKILL.md` 的“对话服务器的 MCP 入口”。

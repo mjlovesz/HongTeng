@@ -473,7 +473,7 @@ A3 的攻击清单至少覆盖下面这些。每条对应一个检测手段，�
 ```text
 littlesix/
 ├── AGENTS.md、README.md                 新入口
-├── .agents/skills/HongTeng/
+├── .agents/skills/hongteng/
 │   ├── SKILL.md                        薄入口：怎么启动 Operator，有哪些命令
 │   ├── engine/                         L3，冻结区
 │   │   ├── cli.py、state.py、registry.py

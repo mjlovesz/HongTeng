@@ -1,8 +1,8 @@
 # 红藤 仓库
 
-推理性能调优任务使用 红藤 skill。先读 `.agents/skills/HongTeng/SKILL.md`，主会话担任 Operator，用 `.agents/skills/HongTeng/engine/cli.py` 驱动流程，按引擎发出的任务书派发子代理。人只在停点上做批准，不启动 python。
+推理性能调优任务使用 红藤 skill。先读 `.agents/skills/hongteng/SKILL.md`，主会话担任 Operator，用 `.agents/skills/hongteng/engine/cli.py` 驱动流程，按引擎发出的任务书派发子代理。人只在停点上做批准，不启动 python。
 
-生成器清单在 `.agents/skills/HongTeng/roles/fo/registry.md`，可以增减，主流程不写死任何生成器。
+生成器清单在 `.agents/skills/hongteng/roles/fo/registry.md`，可以增减，主流程不写死任何生成器。
 
 `engine/` 是编排器、评分器、门禁和注册表。改它要人审代码，改完重跑评测器审计。
 
