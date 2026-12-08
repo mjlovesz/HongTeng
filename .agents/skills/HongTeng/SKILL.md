@@ -1,5 +1,5 @@
 ---
-name: HongTeng
+name: hongteng
 description: 红藤：昇腾 NPU 上大模型推理（vllm-ascend 或 SGLang）的性能调优，由代码引擎编排、多角色子代理协同。用户提出调优需求（如“优化 qwen3.8 模型”）、要看基线或 prof 分析、要做实验、要验收调优结果、要生成调优进展的 web 页，或者提到红藤、HongTeng、RSI 引擎、SE 和 FO 分工时，就用本 skill。主会话担任 Operator，用 engine/cli.py 驱动流程，按引擎发出的任务书派发子代理；人只在停点上做批准。
 ---
 
@@ -29,7 +29,7 @@ description: 红藤：昇腾 NPU 上大模型推理（vllm-ascend 或 SGLang）�
 
 | 步 | 做什么 | 停不停 |
 |---|---|---|
-| 0 立项 | 建项目目录；SE 先对齐，一次问清 SLA、负载口径、优化边界与精度门槛、停止点、服务器接入、模型与权重；拿到服务器就并行派 Executor 摸底，再起草契约、校验 | **必停**：等用户拍板 |
+| 0 立项 | 目录由用户定（Operator 只建议）；第一段回复按 `templates/待确认清单.md` 一次问清 SLA、负载口径、优化边界与精度门槛、停止点、服务器接入、模型与权重；拿到服务器就并行派 Executor 摸底；答复到齐后 SE 起草契约、校验；批准后流程回引擎，由 Executor 做摸底确认与基线 | **必停**：等用户拍板 |
 | 立项执行 | 批契约、密封，跑基线 | 不停 |
 | 审基线 | SE 审批基线，可以提补充测试场景 | SE 提了补测才停，等用户定 |
 | 内环 | 每轮 SE 整体分析加各 FO 提案，评审、排序、实现、启动服务、测量、总结、评估，循环到停止条件 | 引擎的停止条件到了就进收口 |
@@ -153,6 +153,7 @@ python -I -m http.server <空闲端口> --bind 127.0.0.1 --directory <项目目�
 | 时机 | 读 |
 |---|---|
 | 现在就读 | `roles/operator.md`、`roles/overview.md` |
+| 阶段 0 对齐 | `templates/待确认清单.md` |
 | 派发任何任务之前 | `roles/_dispatch.md`，以及那个任务的角色文件 |
 | 起草契约 | `templates/contract.yaml`、`templates/需求确认单.md` |
 | 审基线 | `templates/基线审批.md`、`roles/engine/strategist.md` |
