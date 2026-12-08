@@ -1,6 +1,6 @@
-{"id": 1, "at": "2026-12-08T10:32:25+08:00", "from": "Reviewer", "kind": "decision", "text": "方案逻辑清楚，可以上机。", "decision": "accept"}
-{"id": 2, "at": "2026-12-08T10:32:26+08:00", "from": "Reviewer", "kind": "question", "text": "现在做到哪一步？在做什么方向？", "to": "FO（vllm）"}
-{"id": 3, "at": "2026-12-08T10:32:26+08:00", "from": "FO（vllm）", "kind": "answer", "text": "图捕获还没动。先把通信后端换成 UCX 了，想先看通信的收益。", "to": "Reviewer"}
-{"id": 4, "at": "2026-12-08T10:32:26+08:00", "from": "FO（vllm）", "kind": "exec_request", "text": "往 8001 端口发 200 条，并发 32，只看 TPOT，不记正式数据", "to": "Executor"}
-{"id": 5, "at": "2026-12-08T10:32:27+08:00", "from": "Executor", "kind": "exec_result", "text": "TTFT 342 ms，TPOT 11.9 ms，没比基线好。原始输出在 trials/t005/run/probe.jsonl", "to": "FO（vllm）"}
-{"id": 6, "at": "2026-12-08T10:32:27+08:00", "from": "Reviewer", "kind": "decision", "text": "判定不能继续：做的和实验卡不是一回事。", "decision": "stop"}
+{"id": 1, "at": "2026-12-08T10:38:30+08:00", "from": "Reviewer", "kind": "decision", "text": "方案逻辑清楚，可以上机。", "decision": "accept"}
+{"id": 2, "at": "2026-12-08T10:38:31+08:00", "from": "Reviewer", "kind": "question", "text": "现在做到哪一步？在做什么方向？", "to": "FO（vllm）"}
+{"id": 3, "at": "2026-12-08T10:38:31+08:00", "from": "FO（vllm）", "kind": "answer", "text": "图捕获还没动。先把通信后端换成 UCX 了，想先看通信的收益。", "to": "Reviewer"}
+{"id": 4, "at": "2026-12-08T10:38:32+08:00", "from": "FO（vllm）", "kind": "exec_request", "text": "往 8001 端口发 200 条，并发 32，只看 TPOT，不记正式数据", "to": "Executor"}
+{"id": 5, "at": "2026-12-08T10:38:32+08:00", "from": "Executor", "kind": "exec_result", "text": "TTFT 342 ms，TPOT 11.9 ms，没比基线好。原始输出在 trials/t005/run/probe.jsonl", "to": "FO（vllm）"}
+{"id": 6, "at": "2026-12-08T10:38:32+08:00", "from": "Reviewer", "kind": "decision", "text": "判定不能继续：做的和实验卡不是一回事。", "decision": "stop"}

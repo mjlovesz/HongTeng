@@ -149,18 +149,19 @@ EVENT_CN = {
 }
 
 CSS = """
-:root{--bg:#130d10;--panel:#1c1317;--line:#3a2429;--line2:#241619;--txt:#ecdfe0;--dim:#a98f93;
---acc:#e2495c;--good:#7fd6a6;--bad:#ff7d7d;--warn:#e8b04b;--info:#e2909f}
+:root{--bg:#fbf9f7;--panel:#ffffff;--line:#e8dfdb;--line2:#f5f0ed;--txt:#2b2426;--dim:#8c7b7e;
+--acc:#b02a44;--good:#1a8a64;--bad:#d6453d;--warn:#a8740f;--info:#276f9f}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 .layout{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
 nav{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;position:sticky;top:0;max-height:100vh;overflow:auto}
-nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .brand{font-weight:750;font-size:16px;margin:0 0 6px;color:var(--acc);letter-spacing:.06em}
+nav .brand small{color:var(--dim);font-size:11px;font-weight:500;margin-left:6px;letter-spacing:0}
 nav .sub{color:var(--dim);font-size:12px;margin-bottom:10px;word-break:break-all}
 nav h2{font-size:11px;color:var(--dim);margin:16px 0 4px;letter-spacing:.08em;font-weight:600}
 nav a{display:block;color:var(--txt);text-decoration:none;padding:5px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav a:hover{background:var(--line2)}
-nav a.here{background:var(--line);color:var(--acc)}
+nav a.here{background:#fdeceb;color:var(--acc)}
 nav .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--line);vertical-align:1px}
 nav .dot.done{background:var(--good)}
 nav .dot.doing{background:var(--acc)}
@@ -170,15 +171,17 @@ main{padding:24px 34px;min-width:0}
 a{color:var(--info)}
 h1{font-size:23px;margin:0 0 4px}
 h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2::before{content:"";display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--acc);margin-right:8px;vertical-align:-1px}
 h2.plain{border:0;padding:0;margin:0 0 6px;font-size:15px;color:var(--acc)}
+h2.plain::before{display:none}
 h3{font-size:14px;margin:16px 0 6px;color:var(--dim)}
 p{margin:7px 0}
 ul,ol{margin:7px 0 10px;padding-left:22px}
 li{margin:3px 0}
-code{background:var(--panel);padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#e7d2d4}
-pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
+code{background:#f8efec;padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#8f1f35}
+pre{background:#fdfaf8;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
 pre code{background:none;padding:0}
-blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:#fdfaf8}
 hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .meta{color:var(--dim);font-size:13px;margin:2px 0 16px}
 .muted{color:var(--dim)}
@@ -193,8 +196,8 @@ hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .tbl{overflow-x:auto;margin:8px 0 18px}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
-th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
-tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+th{background:#f8f3f0;color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:#fcfaf9}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 17px;margin:0 0 18px;min-width:0}
 .panel h2{margin-top:0}
@@ -224,33 +227,33 @@ p.lead{color:var(--txt);font-size:14px;margin:4px 0 14px}
 .kpi .v{font-size:25px;font-weight:650;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums}
 .kpi .s{color:var(--dim);font-size:12px;margin-top:3px}
 .hero{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:14px 0 20px}
-.hero-main{background:linear-gradient(145deg,#2a161b,#1b1114);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
+.hero-main{background:linear-gradient(145deg,#fff6f4,#fdeceb);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
 .hero-main .k{color:var(--dim);font-size:12px}
-.hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0}
+.hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0;color:var(--acc)}
 .hero-main .v small{font-size:15px;color:var(--dim);font-weight:400}
 .hero-side{display:grid;grid-template-rows:1fr 1fr;gap:10px}
 .hero-side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 .hero-side .k{color:var(--dim);font-size:12px}
 .hero-side .v{font-size:19px;font-weight:600;margin-top:2px}
 .phases{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0 22px}
-.phase{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;text-decoration:none;color:var(--txt);min-width:0;transition:border-color .15s,transform .15s}
+.phase{display:block;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;padding:9px 11px;text-decoration:none;color:var(--txt);min-width:0;transition:border-color .15s,transform .15s}
 .phase:hover{border-color:var(--acc);transform:translateY(-1px)}
 .phase .n{color:var(--dim);font-size:11px;display:block}
 .phase .t{font-weight:650;margin-top:1px;display:block}
 .phase .s{font-size:11.5px;color:var(--dim);margin-top:5px;display:block}
 .phase .c{font-size:11px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.phase.done{border-color:var(--good)}
-.phase.doing{border-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
-.phase.pause{border-color:var(--bad)}
-.phase.here{background:#221417}
+.phase.done{border-color:var(--good);border-left-color:var(--good)}
+.phase.doing{border-color:var(--acc);border-left-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
+.phase.pause{border-color:var(--bad);border-left-color:var(--bad)}
+.phase.here{background:#fdeceb}
 .bar{height:8px;background:var(--line2);border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:7px 0}
 .bar>i{display:block;height:100%;background:var(--acc);border-radius:6px}
 .bar>i.good{background:var(--good)}
 .bar>i.bad{background:var(--bad)}
 .flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px}
 .fs{background:var(--line2);border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-size:12.5px;white-space:nowrap}
-.fs.now{background:rgba(233,162,59,.13);border-color:var(--acc);color:var(--acc)}
-.fs.done{color:var(--good);border-color:rgba(105,224,185,.45)}
+.fs.now{background:#fdeceb;border-color:var(--acc);color:var(--acc)}
+.fs.done{color:var(--good);border-color:rgba(26,138,100,.4)}
 .ar{color:var(--dim);font-size:12px}
 .now{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
 .taskline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1197,7 +1200,7 @@ def _nav(ctx, active, s) -> str:
     # 子目录页面（stages/、trials/）里的相对链接要多退一层，否则会解析成
     # stages/stages/1.html 或 trials/stages/1.html
     prefix = "../" if (active.startswith("stage") or active in ("trial", "trials")) else ""
-    links = []
+    links = ['<div class="brand">红藤<small>HongTeng</small></div>']
     links.append('<a class="%s" href="%sindex.html">总览</a>' % ("here" if active == "index" else "", prefix))
     links.append('<a class="%s" href="%schain.html">交互链</a>' % ("here" if active == "chain" else "", prefix))
     links.append("<h2>阶段</h2>")
@@ -2354,9 +2357,9 @@ def _trial_index(ctx) -> str:
 # ---------------- 系统说明 ----------------
 
 ROLE_COLOR = {
-    "人": "#f5c76b", "Operator": "#8fb8e0", "Executor": "#7fd6a6", "Strategist": "#e2495c",
-    "Reviewer": "#ef9ab5", "FO": "#c1a2ef", "各方向": "#c1a2ef",
-    "Distiller": "#e8c07a", "引擎": "#a98f93", "下个项目": "#a98f93",
+    "人": "#96651a", "Operator": "#276f9f", "Executor": "#1a8a64", "Strategist": "#b02a44",
+    "Reviewer": "#a63f74", "FO": "#5b48a8", "各方向": "#5b48a8",
+    "Distiller": "#8a6a1f", "引擎": "#7e6d70", "下个项目": "#7e6d70",
 }
 
 
@@ -2369,23 +2372,23 @@ def _role_color(role) -> str:
 
 def _about_flow_svg() -> str:
     """从零开始的一张流程图：每个方块第二行是这一步的角色，标出谁批、哪里会回环。"""
-    def box(x, y, w, h, label, role, stroke="#46282f"):
+    def box(x, y, w, h, label, role, stroke="#e6cfc9"):
         cx = x + w // 2
-        return ('<rect x="%d" y="%d" width="%d" height="%d" rx="7" fill="#26161a" stroke="%s"/>'
-                '<text x="%d" y="%d" fill="#ecdfe0" font-size="12" text-anchor="middle">%s</text>'
+        return ('<rect x="%d" y="%d" width="%d" height="%d" rx="7" fill="#fdf6f4" stroke="%s"/>'
+                '<text x="%d" y="%d" fill="#2b2426" font-size="12" text-anchor="middle">%s</text>'
                 '<text x="%d" y="%d" fill="%s" font-size="9.5" text-anchor="middle">%s</text>'
                 % (x, y, w, h, stroke, cx, y + 19, label,
                    cx, y + 35, _role_color(role), role))
 
     def arrow(x1, y1, x2, y2):
-        return ('<path d="M%d %d L%d %d" stroke="#7d5b64" stroke-width="1.4" fill="none"'
+        return ('<path d="M%d %d L%d %d" stroke="#c09a95" stroke-width="1.4" fill="none"'
                 ' marker-end="url(#ah)"/>' % (x1, y1, x2, y2))
 
     def poly(points):
         d = " ".join(("M" if i == 0 else "L") + "%d %d" % p for i, p in enumerate(points))
-        return ('<path d="%s" stroke="#7d5b64" stroke-width="1.4" fill="none" marker-end="url(#ah)"/>' % d)
+        return ('<path d="%s" stroke="#c09a95" stroke-width="1.4" fill="none" marker-end="url(#ah)"/>' % d)
 
-    def txt(x, y, s, color="#a98f93", size=12, anchor="start"):
+    def txt(x, y, s, color="#8c7b7e", size=12, anchor="start"):
         return ('<text x="%d" y="%d" fill="%s" font-size="%d" text-anchor="%s">%s</text>'
                 % (x, y, color, size, anchor, s))
 
@@ -2400,8 +2403,8 @@ def _about_flow_svg() -> str:
     xs = [30 + i * 128 for i in range(7)]  # 一行最多七个方块
     parts = ['<svg viewBox="0 0 1000 680" role="img" aria-label="一个项目的流程图，每一步标了角色">',
              '<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" '
-             'orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#7d5b64"/></marker></defs>',
-             '<rect x="0" y="0" width="1000" height="680" fill="#1c1317"/>']
+             'orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="#c09a95"/></marker></defs>',
+             '<rect x="0" y="0" width="1000" height="680" fill="#ffffff"/>']
 
     # 阶段 0 · 立项
     parts.append(txt(30, 22, "阶段 0 · 立项：基线经 SE 审批、人确认后才进内环"))
@@ -2432,9 +2435,9 @@ def _about_flow_svg() -> str:
     parts.append(txt(30, 388, "阶段 2 · 收口：独立终验"))
     parts.append(row([("组合卡", "Strategist"), ("审组合卡", "Reviewer"), ("终验", "Executor"), ("判定", "引擎")],
                      398, 104, 46, [30 + i * 118 for i in range(4)]))
-    parts.append(box(502, 398, 140, 46, "通过：champion", "引擎", stroke="#7fd6a6"))
+    parts.append(box(502, 398, 140, 46, "通过：champion", "引擎", stroke="#1a8a64"))
     parts.append(arrow(490, 421, 501, 421))
-    parts.append(box(502, 496, 140, 46, "没过：resume 回内环", "人", stroke="#ff7d7d"))
+    parts.append(box(502, 496, 140, 46, "没过：resume 回内环", "人", stroke="#d6453d"))
     parts.append(poly([(436, 444), (436, 519), (502, 519)]))
     parts.append(box(654, 496, 150, 46, "或 deliver 如实交付", "人"))
     parts.append(arrow(642, 519, 654, 519))
@@ -2445,7 +2448,7 @@ def _about_flow_svg() -> str:
     parts.append(txt(30, 573, "阶段 3 · 外环：蒸馏与人批"))
     parts.append(row([("蒸馏", "Distiller"), ("人批提案", "人"), ("发布试用版", "人"), ("下个项目迁移评测", "下个项目")],
                      585, 104, 46, [30 + i * 118 for i in range(4)]))
-    parts.append(txt(30, 663, "阶段 4 · 完成：项目关闭；下一个项目读发布后的 skill，迁移评测在外环做", color="#7fd6a6"))
+    parts.append(txt(30, 663, "阶段 4 · 完成：项目关闭；下一个项目读发布后的 skill，迁移评测在外环做", color="#1a8a64"))
     parts.append('</svg>')
     return "".join(parts)
 

@@ -62,7 +62,7 @@
 | plan_final | 写 `final/plan.yaml` |
 | distill | 写 `distill/proposals.yaml`、`reports/最终报告.md`、`reports/交接文档.md`。不改 skill |
 
-Operator 级的活里只有两件没有任务书：起草契约、审基线，角色是 Strategist。派发消息里把输入和产出路径写死：契约写 `contract.yaml` 和 `reports/需求确认单.md`，审基线写 `reports/基线审批.md`。
+Operator 级的活里有三件没有任务书：对齐（阶段 0 第一步，SE 写待确认清单）、起草契约、审基线，角色是 Strategist。派发消息里把输入和产出路径写死：对齐写 `reports/待确认清单.md`，契约写 `contract.yaml` 和 `reports/需求确认单.md`，审基线写 `reports/基线审批.md`。
 
 ### 续接消息（同一个子代理接下一个任务）
 

@@ -1,3 +1,3 @@
-{"id": 1, "at": "2026-12-08T10:32:21+08:00", "from": "Strategist", "kind": "note", "text": "基线审批：口径和契约一致，波动 ±1.5%，工作点并发 8。TTFT 334.9 ms、TPOT 11.2 ms，都在 SLA 里。"}
-{"id": 2, "at": "2026-12-08T10:32:21+08:00", "from": "Strategist", "kind": "suggestion", "text": "补测一个场景：前缀缓存命中率 0%、并发 16，看 miss 时的 TTFT。只改测试条件，不动启动参数。", "to": "Executor"}
-{"id": 3, "at": "2026-12-08T10:32:21+08:00", "from": "demo-human", "kind": "decision", "text": "同意补测这一个场景；立项通过。", "decision": "accept"}
+{"id": 1, "at": "2026-12-08T10:38:28+08:00", "from": "Strategist", "kind": "note", "text": "基线审批：口径和契约一致，波动 ±1.5%，工作点并发 8。TTFT 334.9 ms、TPOT 11.2 ms，都在 SLA 里。"}
+{"id": 2, "at": "2026-12-08T10:38:28+08:00", "from": "Strategist", "kind": "suggestion", "text": "补测一个场景：前缀缓存命中率 0%、并发 16，看 miss 时的 TTFT。只改测试条件，不动启动参数。", "to": "Executor"}
+{"id": 3, "at": "2026-12-08T10:38:28+08:00", "from": "demo-human", "kind": "decision", "text": "同意补测这一个场景；立项通过。", "decision": "accept"}

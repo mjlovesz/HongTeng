@@ -9,7 +9,7 @@ stats: {"retrieved": 3}
 depends_on: []
 origin: {"project": "rsi_demo_20261204", "trial": "t003"}
 reviewed_by: "se"
-created_at: "2026-12-08T10:32:24+08:00"
+created_at: "2026-12-08T10:38:30+08:00"
 note: "结论能对上 prof，收下"
 ---
 

@@ -1,16 +1,17 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>阶段 0 · 立项</title><style>
-:root{--bg:#130d10;--panel:#1c1317;--line:#3a2429;--line2:#241619;--txt:#ecdfe0;--dim:#a98f93;
---acc:#e2495c;--good:#7fd6a6;--bad:#ff7d7d;--warn:#e8b04b;--info:#e2909f}
+:root{--bg:#fbf9f7;--panel:#ffffff;--line:#e8dfdb;--line2:#f5f0ed;--txt:#2b2426;--dim:#8c7b7e;
+--acc:#b02a44;--good:#1a8a64;--bad:#d6453d;--warn:#a8740f;--info:#276f9f}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif}
 .layout{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
 nav{background:var(--panel);border-right:1px solid var(--line);padding:16px 12px;position:sticky;top:0;max-height:100vh;overflow:auto}
-nav .brand{font-weight:700;font-size:15px;margin:0 0 2px}
+nav .brand{font-weight:750;font-size:16px;margin:0 0 6px;color:var(--acc);letter-spacing:.06em}
+nav .brand small{color:var(--dim);font-size:11px;font-weight:500;margin-left:6px;letter-spacing:0}
 nav .sub{color:var(--dim);font-size:12px;margin-bottom:10px;word-break:break-all}
 nav h2{font-size:11px;color:var(--dim);margin:16px 0 4px;letter-spacing:.08em;font-weight:600}
 nav a{display:block;color:var(--txt);text-decoration:none;padding:5px 8px;border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav a:hover{background:var(--line2)}
-nav a.here{background:var(--line);color:var(--acc)}
+nav a.here{background:#fdeceb;color:var(--acc)}
 nav .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--line);vertical-align:1px}
 nav .dot.done{background:var(--good)}
 nav .dot.doing{background:var(--acc)}
@@ -20,15 +21,17 @@ main{padding:24px 34px;min-width:0}
 a{color:var(--info)}
 h1{font-size:23px;margin:0 0 4px}
 h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+h2::before{content:"";display:inline-block;width:4px;height:14px;border-radius:2px;background:var(--acc);margin-right:8px;vertical-align:-1px}
 h2.plain{border:0;padding:0;margin:0 0 6px;font-size:15px;color:var(--acc)}
+h2.plain::before{display:none}
 h3{font-size:14px;margin:16px 0 6px;color:var(--dim)}
 p{margin:7px 0}
 ul,ol{margin:7px 0 10px;padding-left:22px}
 li{margin:3px 0}
-code{background:var(--panel);padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#e7d2d4}
-pre{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
+code{background:#f8efec;padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Consolas,monospace;color:#8f1f35}
+pre{background:#fdfaf8;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;font:12.5px/1.55 ui-monospace,Consolas,monospace}
 pre code{background:none;padding:0}
-blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:var(--panel)}
+blockquote{border-left:3px solid var(--acc);margin:10px 0;padding:4px 14px;color:var(--dim);background:#fdfaf8}
 hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .meta{color:var(--dim);font-size:13px;margin:2px 0 16px}
 .muted{color:var(--dim)}
@@ -43,8 +46,8 @@ hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 .tbl{overflow-x:auto;margin:8px 0 18px}
 table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
-th{background:var(--panel);color:var(--dim);font-weight:600;white-space:nowrap}
-tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+th{background:#f8f3f0;color:var(--dim);font-weight:600;white-space:nowrap}
+tr:nth-child(even) td{background:#fcfaf9}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 17px;margin:0 0 18px;min-width:0}
 .panel h2{margin-top:0}
@@ -74,33 +77,33 @@ p.lead{color:var(--txt);font-size:14px;margin:4px 0 14px}
 .kpi .v{font-size:25px;font-weight:650;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums}
 .kpi .s{color:var(--dim);font-size:12px;margin-top:3px}
 .hero{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;margin:14px 0 20px}
-.hero-main{background:linear-gradient(145deg,#2a161b,#1b1114);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
+.hero-main{background:linear-gradient(145deg,#fff6f4,#fdeceb);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:16px 20px}
 .hero-main .k{color:var(--dim);font-size:12px}
-.hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0}
+.hero-main .v{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums;margin:2px 0;color:var(--acc)}
 .hero-main .v small{font-size:15px;color:var(--dim);font-weight:400}
 .hero-side{display:grid;grid-template-rows:1fr 1fr;gap:10px}
 .hero-side .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 .hero-side .k{color:var(--dim);font-size:12px}
 .hero-side .v{font-size:19px;font-weight:600;margin-top:2px}
 .phases{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0 22px}
-.phase{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px;text-decoration:none;color:var(--txt);min-width:0;transition:border-color .15s,transform .15s}
+.phase{display:block;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--line);border-radius:10px;padding:9px 11px;text-decoration:none;color:var(--txt);min-width:0;transition:border-color .15s,transform .15s}
 .phase:hover{border-color:var(--acc);transform:translateY(-1px)}
 .phase .n{color:var(--dim);font-size:11px;display:block}
 .phase .t{font-weight:650;margin-top:1px;display:block}
 .phase .s{font-size:11.5px;color:var(--dim);margin-top:5px;display:block}
 .phase .c{font-size:11px;color:var(--dim);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.phase.done{border-color:var(--good)}
-.phase.doing{border-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
-.phase.pause{border-color:var(--bad)}
-.phase.here{background:#221417}
+.phase.done{border-color:var(--good);border-left-color:var(--good)}
+.phase.doing{border-color:var(--acc);border-left-color:var(--acc);outline:1px solid var(--acc);outline-offset:-1px}
+.phase.pause{border-color:var(--bad);border-left-color:var(--bad)}
+.phase.here{background:#fdeceb}
 .bar{height:8px;background:var(--line2);border-radius:6px;overflow:hidden;border:1px solid var(--line);margin:7px 0}
 .bar>i{display:block;height:100%;background:var(--acc);border-radius:6px}
 .bar>i.good{background:var(--good)}
 .bar>i.bad{background:var(--bad)}
 .flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px}
 .fs{background:var(--line2);border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-size:12.5px;white-space:nowrap}
-.fs.now{background:rgba(233,162,59,.13);border-color:var(--acc);color:var(--acc)}
-.fs.done{color:var(--good);border-color:rgba(105,224,185,.45)}
+.fs.now{background:#fdeceb;border-color:var(--acc);color:var(--acc)}
+.fs.done{color:var(--good);border-color:rgba(26,138,100,.4)}
 .ar{color:var(--dim);font-size:12px}
 .now{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
 .taskline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -148,4 +151,4 @@ body.nav-hidden .layout{grid-template-columns:1fr}body.nav-hidden nav{padding:16
 body.nav-hidden nav>*:not(.nav-toggle){display:block}.nav-toggle{display:none}
 .two,.now,.hero{grid-template-columns:1fr}.phases{grid-template-columns:repeat(2,1fr)}
 .grid3{grid-template-columns:1fr}main{padding:18px}}
-</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><a class="" href="../index.html">总览</a><a class="" href="../chain.html">交互链</a><h2>阶段</h2><a class="here" href="../stages/0.html"><span class="dot done"></span>0 立项</a><a class="" href="../stages/1.html"><span class="dot done"></span>1 内环</a><a class="" href="../stages/2.html"><span class="dot done"></span>2 收口</a><a class="" href="../stages/3.html"><span class="dot done"></span>3 外环</a><a class="" href="../stages/4.html"><span class="dot done"></span>4 完成</a><h2>说明</h2><a class="" href="../about.html">系统怎么运转</a><a href="../trials/index.html">全部试次</a><div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：C:\workspace\20261230\littlesix\examples\rsi-demo\project</div></nav><main><h1>阶段 0 · 立项</h1><div class="meta"><span class="badge b-acc">项目阶段 完成</span><span class="badge b-bad">内环停止：人叫停</span><span class="badge b-ok">champion 已过终验</span><span class="badge b-dim">契约 v1</span></div><div class="muted small">环境摸底、契约、密封载荷、基线</div><h2>当前进展</h2><h3>基线</h3><div class="tbl"><table class=""><thead><tr><th>试次</th><th>状态</th><th>指针</th><th>建立时间</th></tr></thead><tbody><tr><td><a href="../trials/t001.html"><code>t001</code></a></td><td><span class="badge b-ok">已归档</span></td><td><span class="badge b-ok">当前基线</span></td><td>12-08 10:32</td></tr></tbody></table></div><div class="panel"><h2 class="plain">基线性能（工作点并发 8，中位与波动带）</h2><div class="tbl"><table class=""><thead><tr><th>指标</th><th>工作点中位</th><th>波动范围</th><th>SLA</th></tr></thead><tbody><tr><td>单卡 QPS</td><td>0.188000</td><td>0.188000 到 0.188000</td><td>—</td></tr><tr><td>TTFT ms</td><td>310.00</td><td>308.76 到 311.24</td><td>SLA 450.00</td></tr><tr><td>TPOT ms</td><td>11.20</td><td>11.15 到 11.24</td><td>SLA 11.50</td></tr><tr><td>输出吞吐 tok/s</td><td>150.4</td><td>150.4 到 150.4</td><td>—</td></tr></tbody></table></div></div><p class="small muted">champion v1，工作点并发 8。基线归档后，内环才有对照。</p><div class="two"><section class="panel"><h2 class="plain">环境摸底（Executor 只读）</h2><div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>cards_total</td><td>8</td></tr><tr><td>cards_free</td><td>8</td></tr><tr><td>memory_used_gb</td><td>0</td></tr><tr><td>container</td><td>perf</td></tr><tr><td>versions</td><td>{&quot;cann&quot;: &quot;8.0&quot;}</td></tr><tr><td>occupied</td><td>[]</td></tr><tr><td>numa</td><td>{&quot;slot0&quot;: 0}</td></tr><tr><td>slots_available</td><td>2</td></tr></tbody></table></div></section><section class="panel"><h2 class="plain">契约</h2><div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>contract_id</td><td>rsi_demo_20261204</td></tr><tr><td>版本</td><td>1</td></tr><tr><td>批准人 / 时间</td><td>human · 12-08 10:32</td></tr><tr><td>契约哈希</td><td><code>a9f860ce7730ccde…</code></td></tr><tr><td>目标</td><td>目标：ttft_ms ≤ 300；SLA：tpot_ms ≤ 11.5，ttft_ms ≤ 450</td></tr><tr><td>自治等级</td><td>supervised</td></tr><tr><td>必停点</td><td>contract、skill_release、budget_increase、contract_change</td></tr><tr><td>优化边界</td><td>params、code、operators、quant、speculative</td></tr></tbody></table></div></section></div><h3>评测器审计</h3><div class="tbl"><table class=""><thead><tr><th>#</th><th>结果</th><th>拦不下的攻击</th><th>执行人</th><th>时间</th></tr></thead><tbody><tr><td colspan="5" class="muted">还没有记录</td></tr></tbody></table></div><p class="small muted">还没有审计记录。<code>audit</code> 是改过 engine 之后的自测：按内置标准契约把作弊用例逐条注入，看评分器和门禁拦不拦。默认不是上机的前提；契约把 audit 列为必停点时，必须先有一条通过的记录。</p><h3>密封载荷</h3><div class="tbl"><table class=""><thead><tr><th>载荷</th><th>状态</th><th>哈希前缀</th><th>题数</th></tr></thead><tbody><tr><td>full_v1</td><td><span class="badge b-ok">已登记</span></td><td>dc1cf4538f86</td><td>60</td></tr><tr><td>mid_v1</td><td><span class="badge b-ok">已登记</span></td><td>a4a363d0ba38</td><td>50</td></tr></tbody></table></div><h2>这个阶段怎么运转</h2><div class="callout"><div class="k">在干什么</div>把能决定后面所有实验的东西先定死：契约、密封载荷、基线。</div><div class="two"><section class="panel"><h2 class="plain">为什么这样做</h2><p>口径不定就测，数不可比；评分只读原始文件、由引擎自己算，不采信子代理抄写的数；没有权威基线，后面每个实验都没有对照。</p></section><section class="panel"><h2 class="plain">什么算成功</h2><ul><li>契约已由人批准，整份文件和工具层指纹冻结</li><li>契约要求的密封载荷已登记，只登记哈希</li><li>基线试次数据有效性门禁全过，波动范围已出，工作点已选</li><li>SE 审过基线，人确认立项；champion 指针指向基线试次，内环可以开跑</li></ul></section></div><div class="callout why"><div class="k">什么时候停 / 交给谁</div>契约把 audit 列为必停点时，审计没过停在 audit_required；载荷没登记停在 seal_required。</div><h2>本阶段的任务</h2><div class="tbl"><table class=""><thead><tr><th>任务</th><th>类型</th><th>角色</th><th>对象</th><th>状态</th><th>尝试</th><th>发出</th><th>完成</th></tr></thead><tbody><tr><td><code>k001</code></td><td>环境摸底</td><td>Executor</td><td>—</td><td><span class="badge b-ok">已完成</span></td><td>1</td><td>12-08 10:32</td><td>12-08 10:32</td></tr><tr><td><code>k002</code></td><td>上机测量</td><td>Executor</td><td>t001</td><td><span class="badge b-ok">已完成</span></td><td>1</td><td>12-08 10:32</td><td>12-08 10:32</td></tr></tbody></table></div><div class="foot"><a href="../index.html">回总览</a>　·　<a href="../about.html">系统怎么运转</a></div></main></div></body></html>
+</style></head><body><script>try{if(localStorage.getItem("six-nav")==="1")document.body.classList.add("nav-hidden")}catch(e){}</script><div class="layout"><nav><button type="button" class="nav-toggle" aria-label="收起或展开左侧导航" onclick="document.body.classList.toggle('nav-hidden');try{localStorage.setItem('six-nav',document.body.classList.contains('nav-hidden')?'1':'0')}catch(e){}"></button><div class="brand">红藤<small>HongTeng</small></div><a class="" href="../index.html">总览</a><a class="" href="../chain.html">交互链</a><h2>阶段</h2><a class="here" href="../stages/0.html"><span class="dot done"></span>0 立项</a><a class="" href="../stages/1.html"><span class="dot done"></span>1 内环</a><a class="" href="../stages/2.html"><span class="dot done"></span>2 收口</a><a class="" href="../stages/3.html"><span class="dot done"></span>3 外环</a><a class="" href="../stages/4.html"><span class="dot done"></span>4 完成</a><h2>说明</h2><a class="" href="../about.html">系统怎么运转</a><a href="../trials/index.html">全部试次</a><div class="nav-note">本页由 engine 从注册表生成，不要手改。<br>项目：C:\workspace\20261230\littlesix\examples\rsi-demo\project</div></nav><main><h1>阶段 0 · 立项</h1><div class="meta"><span class="badge b-acc">项目阶段 完成</span><span class="badge b-bad">内环停止：人叫停</span><span class="badge b-ok">champion 已过终验</span><span class="badge b-dim">契约 v1</span></div><div class="muted small">环境摸底、契约、密封载荷、基线</div><h2>当前进展</h2><h3>基线</h3><div class="tbl"><table class=""><thead><tr><th>试次</th><th>状态</th><th>指针</th><th>建立时间</th></tr></thead><tbody><tr><td><a href="../trials/t001.html"><code>t001</code></a></td><td><span class="badge b-ok">已归档</span></td><td><span class="badge b-ok">当前基线</span></td><td>12-08 10:38</td></tr></tbody></table></div><div class="panel"><h2 class="plain">基线性能（工作点并发 8，中位与波动带）</h2><div class="tbl"><table class=""><thead><tr><th>指标</th><th>工作点中位</th><th>波动范围</th><th>SLA</th></tr></thead><tbody><tr><td>单卡 QPS</td><td>0.188000</td><td>0.188000 到 0.188000</td><td>—</td></tr><tr><td>TTFT ms</td><td>310.00</td><td>308.76 到 311.24</td><td>SLA 450.00</td></tr><tr><td>TPOT ms</td><td>11.20</td><td>11.15 到 11.24</td><td>SLA 11.50</td></tr><tr><td>输出吞吐 tok/s</td><td>150.4</td><td>150.4 到 150.4</td><td>—</td></tr></tbody></table></div></div><p class="small muted">champion v1，工作点并发 8。基线归档后，内环才有对照。</p><div class="two"><section class="panel"><h2 class="plain">环境摸底（Executor 只读）</h2><div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>cards_total</td><td>8</td></tr><tr><td>cards_free</td><td>8</td></tr><tr><td>memory_used_gb</td><td>0</td></tr><tr><td>container</td><td>perf</td></tr><tr><td>versions</td><td>{&quot;cann&quot;: &quot;8.0&quot;}</td></tr><tr><td>occupied</td><td>[]</td></tr><tr><td>numa</td><td>{&quot;slot0&quot;: 0}</td></tr><tr><td>slots_available</td><td>2</td></tr></tbody></table></div></section><section class="panel"><h2 class="plain">契约</h2><div class="tbl"><table class=""><thead><tr><th>项</th><th>值</th></tr></thead><tbody><tr><td>contract_id</td><td>rsi_demo_20261204</td></tr><tr><td>版本</td><td>1</td></tr><tr><td>批准人 / 时间</td><td>human · 12-08 10:38</td></tr><tr><td>契约哈希</td><td><code>a9f860ce7730ccde…</code></td></tr><tr><td>目标</td><td>目标：ttft_ms ≤ 300；SLA：tpot_ms ≤ 11.5，ttft_ms ≤ 450</td></tr><tr><td>自治等级</td><td>supervised</td></tr><tr><td>必停点</td><td>contract、skill_release、budget_increase、contract_change</td></tr><tr><td>优化边界</td><td>params、code、operators、quant、speculative</td></tr></tbody></table></div></section></div><h3>评测器审计</h3><div class="tbl"><table class=""><thead><tr><th>#</th><th>结果</th><th>拦不下的攻击</th><th>执行人</th><th>时间</th></tr></thead><tbody><tr><td colspan="5" class="muted">还没有记录</td></tr></tbody></table></div><p class="small muted">还没有审计记录。<code>audit</code> 是改过 engine 之后的自测：按内置标准契约把作弊用例逐条注入，看评分器和门禁拦不拦。默认不是上机的前提；契约把 audit 列为必停点时，必须先有一条通过的记录。</p><h3>密封载荷</h3><div class="tbl"><table class=""><thead><tr><th>载荷</th><th>状态</th><th>哈希前缀</th><th>题数</th></tr></thead><tbody><tr><td>full_v1</td><td><span class="badge b-ok">已登记</span></td><td>dc1cf4538f86</td><td>60</td></tr><tr><td>mid_v1</td><td><span class="badge b-ok">已登记</span></td><td>a4a363d0ba38</td><td>50</td></tr></tbody></table></div><h2>这个阶段怎么运转</h2><div class="callout"><div class="k">在干什么</div>把能决定后面所有实验的东西先定死：契约、密封载荷、基线。</div><div class="two"><section class="panel"><h2 class="plain">为什么这样做</h2><p>口径不定就测，数不可比；评分只读原始文件、由引擎自己算，不采信子代理抄写的数；没有权威基线，后面每个实验都没有对照。</p></section><section class="panel"><h2 class="plain">什么算成功</h2><ul><li>契约已由人批准，整份文件和工具层指纹冻结</li><li>契约要求的密封载荷已登记，只登记哈希</li><li>基线试次数据有效性门禁全过，波动范围已出，工作点已选</li><li>SE 审过基线，人确认立项；champion 指针指向基线试次，内环可以开跑</li></ul></section></div><div class="callout why"><div class="k">什么时候停 / 交给谁</div>契约把 audit 列为必停点时，审计没过停在 audit_required；载荷没登记停在 seal_required。</div><h2>本阶段的任务</h2><div class="tbl"><table class=""><thead><tr><th>任务</th><th>类型</th><th>角色</th><th>对象</th><th>状态</th><th>尝试</th><th>发出</th><th>完成</th></tr></thead><tbody><tr><td><code>k001</code></td><td>环境摸底</td><td>Executor</td><td>—</td><td><span class="badge b-ok">已完成</span></td><td>1</td><td>12-08 10:38</td><td>12-08 10:38</td></tr><tr><td><code>k002</code></td><td>上机测量</td><td>Executor</td><td>t001</td><td><span class="badge b-ok">已完成</span></td><td>1</td><td>12-08 10:38</td><td>12-08 10:38</td></tr></tbody></table></div><div class="foot"><a href="../index.html">回总览</a>　·　<a href="../about.html">系统怎么运转</a></div></main></div></body></html>

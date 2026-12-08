@@ -85,7 +85,7 @@
       "repeats_formal": 5,
       "work_point": 8
     },
-    "occupancy_start": "2026-12-08T10:32:25+08:00",
+    "occupancy_start": "2026-12-08T10:38:31+08:00",
     "endpoint": "http://127.0.0.1:8000/v1",
     "numerics_changed": false,
     "accuracy": {
@@ -105,5 +105,5 @@
     },
     "dialog_room": "t005"
   },
-  "issued_at": "2026-12-08T10:32:25+08:00"
+  "issued_at": "2026-12-08T10:38:31+08:00"
 }

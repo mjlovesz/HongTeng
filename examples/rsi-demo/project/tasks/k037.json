@@ -45,12 +45,12 @@
     "lease": {
       "lease_id": "l005",
       "slot_id": "slot1",
-      "granted_at": "2026-12-08T09:57:27+08:00",
+      "granted_at": "2026-12-08T10:03:32+08:00",
       "approved_minutes": 30.0
     },
-    "now": "2026-12-08T10:32:27+08:00",
+    "now": "2026-12-08T10:38:32+08:00",
     "dialog_room": "t005",
     "se_analysis": "reports/SE整体分析_r3.md"
   },
-  "issued_at": "2026-12-08T10:32:27+08:00"
+  "issued_at": "2026-12-08T10:38:32+08:00"
 }

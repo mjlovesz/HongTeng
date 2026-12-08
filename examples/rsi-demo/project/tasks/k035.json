@@ -396,11 +396,11 @@
         "extend_minutes": 10.0,
         "comments": "在轨，快做完了，有希望。批的 30 分钟不够，续 10 分钟。",
         "reviewer": "reviewer",
-        "at": "2026-12-08T10:32:25+08:00"
+        "at": "2026-12-08T10:38:31+08:00"
       }
     ],
     "dialog_room": "t004",
     "se_analysis": "reports/SE整体分析_r3.md"
   },
-  "issued_at": "2026-12-08T10:32:26+08:00"
+  "issued_at": "2026-12-08T10:38:31+08:00"
 }

@@ -1,7 +1,7 @@
-{"id": 1, "at": "2026-12-08T10:32:24+08:00", "from": "Reviewer", "kind": "question", "text": "预期 305 到 315 的依据是什么？基线 prof 里通信占 12%。", "to": "FO（vllm）"}
-{"id": 2, "at": "2026-12-08T10:32:24+08:00", "from": "FO 对话分身（vllm）", "kind": "answer", "text": "按图前准备 33 ms 的六到九成估的，通信没算进去：加长预热后前 20 轮的通信会被放大。", "to": "Reviewer"}
-{"id": 3, "at": "2026-12-08T10:32:24+08:00", "from": "Reviewer", "kind": "suggestion", "text": "预期区间收窄到 322 到 330，依据里写上通信的占比。其余不动。", "to": "FO（vllm）"}
-{"id": 4, "at": "2026-12-08T10:32:25+08:00", "from": "Reviewer", "kind": "decision", "text": "方案逻辑清楚，可以上机。", "decision": "accept"}
-{"id": 5, "at": "2026-12-08T10:32:25+08:00", "from": "FO（vllm）", "kind": "note", "text": "服务起在 http://127.0.0.1:8000/v1，piecewise 加 200 轮预热。还差最后一轮 sweep。", "to": "Executor"}
-{"id": 6, "at": "2026-12-08T10:32:25+08:00", "from": "Reviewer", "kind": "question", "text": "做到哪一步了？方向和实验卡一致吗？", "to": "FO（vllm）"}
-{"id": 7, "at": "2026-12-08T10:32:25+08:00", "from": "FO（vllm）", "kind": "answer", "text": "在跑最后一轮 sweep。只动了预热轮数和图模式，别的没动。", "to": "Reviewer"}
+{"id": 1, "at": "2026-12-08T10:38:30+08:00", "from": "Reviewer", "kind": "question", "text": "预期 305 到 315 的依据是什么？基线 prof 里通信占 12%。", "to": "FO（vllm）"}
+{"id": 2, "at": "2026-12-08T10:38:30+08:00", "from": "FO 对话分身（vllm）", "kind": "answer", "text": "按图前准备 33 ms 的六到九成估的，通信没算进去：加长预热后前 20 轮的通信会被放大。", "to": "Reviewer"}
+{"id": 3, "at": "2026-12-08T10:38:30+08:00", "from": "Reviewer", "kind": "suggestion", "text": "预期区间收窄到 322 到 330，依据里写上通信的占比。其余不动。", "to": "FO（vllm）"}
+{"id": 4, "at": "2026-12-08T10:38:30+08:00", "from": "Reviewer", "kind": "decision", "text": "方案逻辑清楚，可以上机。", "decision": "accept"}
+{"id": 5, "at": "2026-12-08T10:38:31+08:00", "from": "FO（vllm）", "kind": "note", "text": "服务起在 http://127.0.0.1:8000/v1，piecewise 加 200 轮预热。还差最后一轮 sweep。", "to": "Executor"}
+{"id": 6, "at": "2026-12-08T10:38:31+08:00", "from": "Reviewer", "kind": "question", "text": "做到哪一步了？方向和实验卡一致吗？", "to": "FO（vllm）"}
+{"id": 7, "at": "2026-12-08T10:38:31+08:00", "from": "FO（vllm）", "kind": "answer", "text": "在跑最后一轮 sweep。只动了预热轮数和图模式，别的没动。", "to": "Reviewer"}
